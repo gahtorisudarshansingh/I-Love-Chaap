@@ -231,9 +231,15 @@ function posterOf(i) {
   if (i === 0) return { bare: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_empty.webp`, full: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_full.webp` };
   return standInFor(choices[i - FIRST].id);
 }
+const waiting = new Map();
 function expect(i) {
-  const scene = stage?.scenes[i];
-  if (scene && !scene.ready) standIn(sections[i], posterOf(i), () => stage.prepare(i), 0).done.catch((error) => console.warn(error));
+  if (i === LAST || stage?.scenes[i].ready || document.documentElement.classList.contains('flat')) return null;
+  if (!waiting.has(i)) {
+    const cover = standIn(sections[i], posterOf(i), () => stageHere.then((it) => it?.prepare(i)), 0);
+    waiting.set(i, cover);
+    cover.done.then(() => waiting.delete(i), (error) => console.warn(error));
+  }
+  return waiting.get(i);
 }
 
 const canStep = (direction) => (view.open ? !!neighbour(view.now.id, direction) : index + direction >= 0 && index + direction <= LAST);
@@ -287,7 +293,7 @@ onRoute((route, how, detail) => {
   track.inert = view.open;
   document.title = dish ? `${itemById.get(dish).name} | I Love Chaap, Haldwani` : home;
   if (view.open !== !!before) tag.classList.remove('on');
-  if (!view.open && before && index >= FIRST && !route.sheet) arrive(index);
+  if (!view.open && !route.sheet) { expect(index); arrive(index); }
   syncSheets(route, detail);
   markTabs();
 });
@@ -381,6 +387,8 @@ document.addEventListener('click', (event) => {
 // ---------------------------------------------------------------- the 3D stage
 
 let stage = null;
+let arrived;                                           // called with the stage once its code is here, with null where there is no 3D
+const stageHere = new Promise((done) => { arrived = done; });
 const canvas = $('#stage');
 const tag = Object.assign(document.createElement('div'), { className: 'tag' });
 document.body.append(tag);
@@ -482,11 +490,9 @@ function showPhotographs(reason) {
 // The 3D comes in behind the picture of the counter: first something to look at, then the heavy part.
 const HEAVY = ['js/stage.js', 'js/shaders.js', 'js/shapes.js', 'vendor/three.module.min.js', 'vendor/three.core.min.js'];
 async function openStage() {
-  let opened = () => {};
+  const atMost = (time) => new Promise((done) => { setTimeout(done, time); });
   if (!view.open) {
-    const ready = new Promise((done) => { opened = done; });
-    const counter = standIn(sections[0], posterOf(0), () => ready, 0);
-    const atMost = (time) => new Promise((done) => { setTimeout(done, time); });
+    const counter = expect(0);
     await Promise.race([counter.seen, atMost(3500)]);
     if (performance.now() > 1500) await Promise.race([counter.whole, atMost(7000)]);      // slow line: the skewers first, the 3D after
   }
@@ -494,31 +500,24 @@ async function openStage() {
   try {
     const { Stage } = await import('./stage.js');
     stage = new Stage(canvas, { phone: small.matches });
-    stage.still = calm.matches;
-    measureOpening();
-    view.stage = stage;
-    if (view.open) {                                   // someone followed a link to a dish: that one comes first
-      const { id } = view.now;
-      view.close();
-      view.show(id);
-      canvas.classList.add('on');
-    }
-    await stage.prepare(0);
   } catch (error) {
     showPhotographs(error);
-    opened();
-    sections[0].classList.remove('soft');
+    arrived(null);
     return;
   }
-  opened();
-  sections[0].classList.remove('soft');
-  setPace(performance.now() > 6000);                   // a slow connection: show finished pictures sooner from here on
+  stage.still = calm.matches;
+  measureOpening();
   canvas.addEventListener('webglcontextlost', () => showPhotographs('graphics memory was taken away'), { once: true });
   canvas.classList.add('on');
   if (stage.still) stage.scenes.forEach((scene) => scene.finish());
-  arrive(index);
+  arrived(stage);
+  view.attach(stage);
   offerMotion();
-  lookAhead(index);
+  if (view.open) return;
+  expect(index);
+  arrive(index);
+  await stage.prepare(index)?.catch(() => {});
+  setPace(performance.now() > 6000);                   // a slow connection: show finished pictures sooner from here on
 }
 
 // Fetch the next two dishes while someone looks at this one. On a slow line each loads when it is needed.

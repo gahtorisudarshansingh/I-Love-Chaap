@@ -153,8 +153,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
 /* photographs, where 3D is not available */
 .flat .sec.counter, .flat .sec.dish { background: var(--ink) var(--photo) 68% 50% / cover no-repeat; }
 .flat.viewing .plates { background: var(--ink); }
-.framed { display: none; }
-.flat .framed { position: absolute; left: 36%; right: 0; top: 12%; bottom: 0; display: grid; place-items: center; }
+.framed { position: absolute; z-index: -1; left: 36%; right: 0; top: 12%; bottom: 0; display: grid; place-items: center; transition: opacity .45s; }
+.framed.gone { opacity: 0; }
 .framed img { max-width: 100%; max-height: 100%; min-height: 0; mask-image: linear-gradient(90deg, transparent, #000 18% 84%, transparent), linear-gradient(transparent, #000 16% 84%, transparent); mask-composite: intersect; }
 
 /* last page */
@@ -390,7 +390,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
   .crumb svg { width: calc(7 * var(--m)); height: calc(12 * var(--m)); }
   .title.longer { font-size: calc(27 * var(--m)); line-height: 1.06; }
   .single .desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .credit { left: calc(20 * var(--m)); right: auto; top: calc(var(--seam) + 10 * var(--m)); bottom: auto; font-size: calc(11.500 * var(--m)); }
+  .credit { left: 0; right: 0; bottom: calc(66 * var(--m)); max-width: none; text-align: center; font-size: calc(11.500 * var(--m)); }
   .offer { gap: calc(9 * var(--m)); margin-top: calc(14 * var(--m)); font-size: calc(14.500 * var(--m)); }
   .offer b { padding: calc(6 * var(--m)) calc(11 * var(--m)) calc(5 * var(--m)); font-size: calc(14 * var(--m)); }
   .offer:not([hidden]) + .proof { display: none; }
@@ -405,7 +405,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
   .sec.counter .poster, .sec.counter .poster::before, .sec.counter .poster::after { background-position: 50% 100%; }
   .flat .sec.dish { background-position: 66% 100%; background-size: auto calc(100% - var(--seam)); }
   .flat .sec.counter { background-position: 50% 100%; }
-  .flat .framed { left: 0; top: calc(var(--seam) + 24 * var(--m)); bottom: calc(40 * var(--m)); }
+  .framed { left: 0; top: calc(var(--seam) + 24 * var(--m)); bottom: calc(40 * var(--m)); }
   .visit picture { left: 0; top: calc(430 * var(--m)); width: 100%; height: auto; bottom: 0; }
   .visit picture::after { background: linear-gradient(var(--ink), #070506bf calc(84 * var(--m)), #0705061a calc(170 * var(--m)) 72%, #070506b3); }
   .visit .copy { top: calc(112 * var(--m)); width: auto; }

@@ -64,7 +64,7 @@ export class DishView {
     })
       + (lent.length ? `<p class="credit">Representative photo by ${lent.map((one) => `<a href="${one.link}" target="_blank" rel="noopener">${escape(one.who)}</a>`).join(', ')}</p>` : '')
       + (next ? `<button class="next" type="button" data-step="1"><span>${escape(itemById.get(next).name)}</span>${icon('down')}</button>` : '');
-    if (!this.stage) {                                 // no 3D here: a plain picture
+    if (!this.stage) {                                 // no 3D here, or not yet: a plain picture
       if (SCENE_OF[id]) section.style.setProperty('--photo', `url("${new URL(pictureOf(id), document.baseURI)}")`);
       else section.insertAdjacentHTML('beforeend', `<figure class="framed"><img src="${pictureOf(id)}" alt="${escape(item.name)}"></figure>`);
     }
@@ -114,6 +114,8 @@ export class DishView {
       const load = () => this.stage.bring(scene);
       const loading = SCENE_OF[id] && !scene.ready ? standIn(section, standInFor(id), load, 120).done : load();
       loading.catch((error) => console.warn(`No picture of ${id}.`, error));
+    } else if (SCENE_OF[id] && !document.documentElement.classList.contains('flat')) {
+      standIn(section, standInFor(id), () => new Promise((done) => { this.now.uncover = done; }), 60);
     }
     if (before && direction && !this.stage?.still) {
       this.last = before;
@@ -124,6 +126,25 @@ export class DishView {
       before?.section.remove();
       this.arrive();
     }
+  }
+
+  // The 3D has arrived. If a dish is already on the page it takes over from the picture there.
+  attach(stage) {
+    this.stage = stage;
+    if (!this.now) return;
+    const { id, section, uncover } = this.now;
+    const scene = this.sceneFor(id);
+    this.now.scene = scene;
+    if (SCENE_OF[id]) scene.restage(id);
+    if (stage.still) scene.finish();
+    else scene.start();
+    if (!SCENE_OF[id]) scene.clock = Math.max(scene.clock, 1.2);        // the light is already on
+    stage.bring(scene).then(() => {
+      uncover?.();
+      const plain = $('.framed', section);
+      plain?.classList.add('gone');
+      setTimeout(() => plain?.remove(), 500);
+    }).catch((error) => console.warn(`No picture of ${id}.`, error));
   }
 
   close() {
