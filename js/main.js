@@ -523,7 +523,7 @@ async function openStage() {
 // Fetch the next two dishes while someone looks at this one. With data saver on, each loads when it is needed.
 async function lookAhead(from) {
   if (navigator.connection?.saveData) return;
-  for (const i of [from + 1, from + 2]) await stage?.prepare(i).catch((error) => console.warn(error));
+  for (const i of [from + 1, from + 2]) await stage?.prepare(i, true).catch((error) => console.warn(error));
 }
 
 // Some computers have animation effects switched off. Respect that, but let people choose to see the food move.

@@ -57,7 +57,7 @@ function drawMenu() {
   $('.chips', menu).innerHTML = CATEGORIES.map((c) => `<button type="button" data-chip="${c.id}">${c.short}</button>`).join('');
   $('.menu-body', menu).innerHTML = CATEGORIES.map((category) => `
     <section class="group" data-group="${category.id}">
-      <div class="group-head photo" style="background-image:url(assets/photos/cat-${category.id}.webp)"><h3>${category.title}</h3></div>
+      <div class="group-head"><img src="assets/photos/cat-${category.id}.webp" alt="" width="1200" height="390" loading="lazy" decoding="async"><h3>${category.title}</h3></div>
       <div class="dishes">${MENU.filter((item) => item.cat === category.id).map(row).join('')}</div>
     </section>`).join('') + `
     <p class="empty" hidden></p>

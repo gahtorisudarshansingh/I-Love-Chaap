@@ -1096,7 +1096,7 @@ export class Stage {
   texture(address, colour = false, urgent = false) {
     return this.keep(address, async () => {
       const image = new Image();
-      image.fetchPriority = urgent ? 'high' : 'auto';
+      image.fetchPriority = urgent ? 'high' : this.ahead ? 'low' : 'auto';
       image.src = address;
       await image.decode();
       const texture = new THREE.Texture(image);
@@ -1137,7 +1137,8 @@ export class Stage {
   }
 
   json(address) {
-    return this.keep(address, () => fetch(address).then((response) => response.json()));
+    const priority = this.ahead ? 'low' : 'auto';
+    return this.keep(address, () => fetch(address, { priority }).then((response) => response.json()));
   }
 
   // The film tone of the studio camera, as a table of colours.
@@ -1170,10 +1171,11 @@ export class Stage {
 
   // A file of pieces, see shapes.js for how they are written down.
   shape(name) {
+    const priority = this.ahead ? 'low' : 'auto';
     return this.keep(`shape:${name}`, async () => {
       const [manifest, buffer] = await Promise.all([
-        fetch(`${SCENE_FILES}${name}.json`).then((response) => response.json()),
-        fetch(`${SCENE_FILES}${name}.bin`).then((response) => response.arrayBuffer()),
+        fetch(`${SCENE_FILES}${name}.json`, { priority }).then((response) => response.json()),
+        fetch(`${SCENE_FILES}${name}.bin`, { priority }).then((response) => response.arrayBuffer()),
       ]);
       const read = shapeReader(buffer, manifest.bits);
       const nodes = manifest.nodes.map((entry) => {
@@ -1209,14 +1211,18 @@ export class Stage {
     });
   }
 
-  prepare(index) {
+  prepare(index, ahead = false) {
     const scene = this.scenes[index];
-    return scene ? this.bring(scene) : Promise.resolve(null);
+    return scene ? this.bring(scene, ahead) : Promise.resolve(null);
   }
 
-  // Load a scene once.
-  bring(scene) {
-    scene.loading ??= scene instanceof PhotoScene ? scene.load() : Promise.all([this.film(), scene.load()]).then(() => scene);
+  // Load a scene once. ahead: nobody is looking at it yet, so it lets everything else go first.
+  bring(scene, ahead = false) {
+    if (!scene.loading) {
+      this.ahead = ahead;
+      scene.loading = scene instanceof PhotoScene ? scene.load() : Promise.all([this.film(), scene.load()]).then(() => scene);
+      this.ahead = false;
+    }
     return scene.loading;
   }
 
