@@ -26,6 +26,15 @@ export async function worthIt(id) {
   return pace.wanted() && pace.stored(['vendor/three.core.min.js', `assets/scenes/${kind}.bin`, `assets/surfaces/${surface}.webp`]);
 }
 
+// Ask for the files of a dish while the 3D code is still on its way, instead of after it. They wait in the browser.
+export function headStart(id) {
+  const kind = id === 'counter' ? id : SCENE_OF[id];
+  const look = id === 'counter' ? { photo: 'counter_full', layout: 'counter' } : LOOKS[kind][id];
+  const shapes = [kind, look.shape].filter(Boolean).flatMap((name) => [`assets/scenes/${name}.json`, `assets/scenes/${name}.bin`]);
+  for (const file of [...shapes, `assets/surfaces/${look.layout}.json`, 'assets/surfaces/tone.bin', 'assets/surfaces/gains.json']) fetch(file, { priority: 'low' }).catch(() => {});
+  for (const file of [plateOf(kind), `assets/surfaces/${look.photo}.webp`, `assets/surfaces/${look.relief || look.layout}.relief.webp`]) fetchPicture(file, false);
+}
+
 // ---------------------------------------------------------------- the picture on the page
 
 export const POSTER = '<div class="poster" aria-hidden="true"></div>';
@@ -185,7 +194,7 @@ export class Cover {
 // ---------------------------------------------------------------- does it fall, or is it a photograph?
 
 const PATIENCE = 1000;                                 // milliseconds: nobody waits longer than this for a fall
-const OPENING = 2600;                                  // the first page may take this long, counted from the first byte
+const OPENING = 3000;                                  // the first page may take this long, counted from the moment its address was opened
 export const WEIGHT = { code: 220, dish: 480, look: 250 };                 // about how many KB each takes to fetch
 
 // Someone calls up a dish. If its 3D is here, or arrives within a second of the click, it falls. If not, its

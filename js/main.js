@@ -3,7 +3,7 @@
 import { MENU, OUTLETS, itemById } from '../data/menu.js';
 import { SETTINGS } from '../data/settings.js';
 import { cart, rupees } from './cart.js';
-import { Cover, POSTER, WEIGHT, callUp, worthIt } from './cover.js';
+import { Cover, POSTER, WEIGHT, callUp, headStart, worthIt } from './cover.js';
 import { DishView, between, neighbour } from './dish.js';
 import { small } from './frame.js';
 import { mountNudge } from './orders.js';
@@ -540,6 +540,7 @@ function bringStage() {
 async function openStage() {
   if (!pace.able()) return null;
   for (const file of HEAVY) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: file }));
+  headStart(view.now?.kind ? view.now.id : dishAt(Math.min(index, LAST - 1)));
   const { Stage } = await import('./stage.js');
   try {
     stage = new Stage(canvas, { phone: small.matches });
