@@ -6,6 +6,7 @@
 // was taken with, and the dish holds at film quality.
 
 import * as THREE from '../vendor/three.module.min.js';
+import { SHOTS, beside, crop, glareOf } from './frame.js';
 import { LOOKS } from './looks.js';
 import * as GLSL from './shaders.js';
 import { shapeReader } from './shapes.js';
@@ -17,43 +18,43 @@ const COUNTER = { photo: 'counter_d_full', phone: 'counter_m_full', sheet: 'coun
 
 export const SCENES = [
   {
-    key: 'counter', motion: 'hang', empty: 'counter_d_empty', first: 'full', looks: { full: COUNTER }, lights: 'counter',
-    phone: { empty: 'counter_m_empty', middle: 0.68, tall: 0.319 },
-    focus: [0.70, 0.0], reveal: 0, rough: 0.46, wet: 0.5,
+    key: 'counter', motion: 'hang', empty: 'counter_d_empty', looks: { counter: COUNTER }, lights: 'counter',
+    phone: { empty: 'counter_m_empty' },
+    reveal: 0, rough: 0.46, wet: 0.5,
     embers: { at: [-86, -34, -13], spread: [17, 10], rise: 70, count: 54, size: 1.5 },
     steam: { at: [-80, -30, -4], size: [70, 88], amount: 0.42 },
   },
   {
-    key: 'tandoor', motion: 'drop', empty: 'tandoor_empty', first: 'malai-chaap', looks: LOOKS.tandoor,
-    focus: [0.67, 0.55], reveal: 1.7, rough: 0.44, wet: 0.5,
+    key: 'tandoor', motion: 'drop', empty: 'tandoor_empty', looks: LOOKS.tandoor,
+    reveal: 1.7, rough: 0.44, wet: 0.5,
     steam: { at: [1, 0, 3], size: [24, 30], amount: 0.8 },
     embers: { at: [16, 34, 3], spread: [24, 6], rise: 34, count: 40, size: 1.2 },
   },
   {
-    key: 'gravy', motion: 'pour', empty: 'gravy_empty', first: 'changezi-chaap', looks: LOOKS.gravy,
-    focus: [0.68, 0.53], reveal: 1.8, rough: 0.30, wet: 1,
+    key: 'gravy', motion: 'pour', empty: 'gravy_empty', looks: LOOKS.gravy,
+    reveal: 1.8, rough: 0.30, wet: 1,
     steam: { at: [0, 0, 4], size: [24, 32], amount: 1 },
   },
   {
-    key: 'rolls', motion: 'drop', empty: 'rolls_empty', first: 'malai-chaap-roll', looks: LOOKS.rolls,
-    focus: [0.66, 0.54], reveal: 1.5, rough: 0.50, wet: 0.2, foil: 1,
+    key: 'rolls', motion: 'drop', empty: 'rolls_empty', looks: LOOKS.rolls,
+    reveal: 1.5, rough: 0.50, wet: 0.2, foil: 1,
     steam: { at: [4, -5, 4], size: [16, 24], amount: 0.6 },
   },
   {
-    key: 'momos', motion: 'drop', empty: 'momos_empty', first: 'tandoori-momos', looks: LOOKS.momos, soft: 1, milk: 0.45,
+    key: 'momos', motion: 'drop', empty: 'momos_empty', looks: LOOKS.momos, soft: 1, milk: 0.45,
     extras: ['steamed-momos', 'fried-momos'],          // eight on the plate instead of five
-    focus: [0.67, 0.54], reveal: 1.5, rough: 0.42, wet: 0.5,
+    reveal: 1.5, rough: 0.42, wet: 0.5,
     steam: { at: [1, 0, 3], size: [26, 32], amount: 1 },
   },
   {
-    key: 'chinese', motion: 'toss', empty: 'chinese_empty', first: 'chilli-chaap', looks: LOOKS.chinese,
-    focus: [0.68, 0.55], reveal: 1.8, rough: 0.28, wet: 1,
+    key: 'chinese', motion: 'toss', empty: 'chinese_empty', looks: LOOKS.chinese,
+    reveal: 1.8, rough: 0.28, wet: 1,
     steam: { at: [0, 0, 5], size: [26, 32], amount: 1 },
     embers: { at: [6, 30, 2], spread: [26, 6], rise: 34, count: 34, size: 1.2 },
   },
   {
-    key: 'thali', motion: 'set', empty: 'thali_empty', first: 'maharaja-thali', looks: LOOKS.thali,
-    focus: [0.68, 0.54], reveal: 1.7, rough: 0.46, wet: 0.5,
+    key: 'thali', motion: 'set', empty: 'thali_empty', looks: LOOKS.thali,
+    reveal: 1.7, rough: 0.46, wet: 0.5,
     steam: { at: [0, 2, 3], size: [30, 32], amount: 0.7 },
   },
 ];
@@ -216,8 +217,8 @@ class DishScene {
     this.streams = [];
     this.clock = 0;
     this.state = 'idle';                               // idle, building, done, clearing
-    this.look = spec.first;
-    this.shown = spec.first;                           // the flavour actually on the plate
+    this.parts = new Map();                            // the dishes that are here and could fall, with everything they need
+    this.shown = null;                                 // the one on the plate
     this.times = { settle: 2.4, end: 3 };
     this.lightLevel = spec.motion === 'hang' ? 0 : 1;
     const rig = RIGS[spec.lights || 'table'];
@@ -244,16 +245,35 @@ class DishScene {
   }
 
   // everything one flavour needs, fetched once
-  fetchLook(id) {
+  async fetchLook(id) {
     const look = this.spec.looks[id];
     const photo = this.stage.phone && look.phone ? look.phone : look.photo;
-    return Promise.all([
-      this.stage.texture(`${SCENE_FILES}${photo}.webp`),
-      this.stage.texture(`${SURFACE_FILES}${look.sheet || look.photo}.webp`, true),
+    const own = [`${SCENE_FILES}${photo}.webp`, `${SURFACE_FILES}${look.sheet || look.photo}.webp`];       // no other dish uses these two
+    const [picture, surface, relief, layout, shape] = await Promise.all([
+      this.stage.texture(own[0]),
+      this.stage.texture(own[1], true),
       this.stage.texture(`${SURFACE_FILES}${look.relief || look.layout}.relief.webp`),
       this.stage.json(`${SURFACE_FILES}${look.layout}.json`),
       look.shape ? this.stage.shape(look.shape) : null,
-    ]).then(([picture, surface, relief, layout, shape]) => ({ id, look, picture, surface, relief, layout, shape }));
+    ]);
+    this.parts.set(id, { id, look, own, picture, surface, relief, layout, shape });
+  }
+
+  // Can this dish fall right now?
+  has(id) { return !!this.ready && this.parts.has(id); }
+
+  // Get a dish here without touching the plate. ahead: nobody is looking at it yet, so everything else goes first.
+  async bring(id, ahead = false) {
+    const { stage } = this;
+    stage.ahead = ahead;
+    this.loading ??= Promise.all([stage.film(), this.load()]).catch((error) => { this.loading = null; throw error; });
+    const look = this.parts.has(id) ? null : this.fetchLook(id);
+    stage.ahead = false;
+    await Promise.all([this.loading, look]);
+    this.built ??= this.build(id);
+    await this.built;
+    stage.seen(this, id);
+    return this;
   }
 
   setCamera(base) {
@@ -271,10 +291,9 @@ class DishScene {
   }
 
   async load() {
-    const [base, empty, parts] = await Promise.all([
+    const [base, empty] = await Promise.all([
       this.stage.shape(this.spec.key),
       this.stage.texture(`${SCENE_FILES}${this.files.empty}.webp`),
-      this.fetchLook(this.look),
     ]);
     this.base = base;
     this.setCamera(base);
@@ -303,12 +322,14 @@ class DishScene {
     }
     if (this.rig.shadows) this.aimShadow();
     this.addAtmosphere();
-    this.serve(parts);
-    if (this.look !== parts.id) this.serve(await this.fetchLook(this.look));     // changed while loading
-    this.stage.renderer.compile(this.scene, this.camera);
+  }
+
+  // The first dish on the plate. The graphics chip is given the time to get its programs ready, the page stays responsive.
+  async build(id) {
+    this.serve(this.parts.get(id));
+    await this.stage.renderer.compileAsync(this.scene, this.camera);
     this.ready = true;
-    this.pose(this.state === 'done' ? this.times.end : this.clock);
-    return this;
+    this.pose(this.state === 'done' ? this.times.end : 0, this.state === 'done');
   }
 
   // Lay out a flavour: its pictures, its pieces and when each one falls.
@@ -826,39 +847,28 @@ class DishScene {
   }
 
   finish() {
+    if (this.coming) this.serve(this.coming);
+    this.coming = null;
     this.state = 'done';
     this.clock = this.times.end;
     if (this.ready) this.pose(this.clock, true);
   }
 
-  // Clear the plate for another dish without showing the change.
-  async restage(id) {
-    this.rewind();
+  // An empty plate, ready for this dish to fall. Nobody sees the change.
+  restage(id) {
     this.coming = null;
-    this.look = id;
-    if (!this.ready || this.shown === id) return;      // load() will pick the new dish up
-    this.hidden = true;
-    const parts = await this.fetchLook(id);
-    if (this.look !== id) return;
-    this.serve(parts);
-    this.pose(this.state === 'done' ? this.times.end : 0, this.state === 'done');
-    this.hidden = false;
+    if (this.shown !== id) this.serve(this.parts.get(id));
+    this.rewind();
   }
 
-  // A new flavour: the old one is flicked away and the new one falls in its place.
-  async setLook(id) {
-    if (!this.spec.looks[id] || id === this.look) return;
-    this.look = id;
-    if (!this.ready) return;                           // load() will pick the new flavour up
-    const parts = await this.fetchLook(id);
-    if (this.look !== id) return;
-    this.hidden = false;
-    if (this.stage.still || this.state === 'idle') {
-      this.serve(parts);
-      this.pose(this.state === 'done' ? this.times.end : 0, this.stage.still);
+  // Another flavour: the old one is flicked away and the new one falls in its place.
+  change(id) {
+    if (this.state === 'idle' || this.stage.still) {
+      this.restage(id);
+      if (this.stage.still) this.finish();
       return;
     }
-    this.coming = parts;
+    this.coming = this.parts.get(id);
     if (this.state !== 'clearing') {
       this.state = 'clearing';
       this.gone = 0;
@@ -897,41 +907,10 @@ class DishScene {
     this.shades = this.spec.motion === 'frame' || (this.moving && u.uReveal.value < 1);
   }
 
-  // The part of the studio picture that fills the screen.
-  window(viewAspect, zoom, building, phoneBox) {
-    const { focus } = this.spec;
-    let width = 1;
-    let height = 1;
-    if (viewAspect > this.aspect) height = this.aspect / viewAspect;
-    else width = viewAspect / this.aspect;
-    width /= zoom;
-    height /= zoom;
-    let left;
-    let top;
-    if (this.portrait) {                               // tall picture: centre the case in the space the words leave free
-      const { middle, tall } = this.spec.phone;
-      const [from, to] = this.stage.free;
-      const goal = Math.max((from + to) / 2, from + tall / height / 2);
-      left = (1 - width) / 2;
-      top = clamp(middle - goal * height, 0, 1 - height);
-    } else {
-      if (this.spec.motion === 'hang' && viewAspect < 1.6) {   // squarer screens step back: above the case there is only night
-        const room = 1.6 / viewAspect;
-        width *= room;
-        height *= room;
-      }
-      const wanted = phoneBox ? 0.5 : 0.5 + (focus[0] - 0.5) * (width < 0.97 / zoom ? 0.8 : 1);
-      left = clamp(focus[0] - wanted * width - 0.045 * building, 0, 1 - width);
-      top = height > 1 ? 1 - height : clamp(focus[1] * (1 - height), 0, 1 - height);
-    }
-    return { left, top, width, height };
-  }
-
   // Aim the view: crop the studio frame to the screen, then orbit a few degrees for depth.
   aim(viewAspect, yaw, pitch, phoneBox) {
     const building = this.state === 'building' || this.state === 'idle' ? 1 - ramp(0.4, this.times.end - 0.2, this.clock) : 0;
-    const zoom = 1.035 + 0.13 * building * (this.portrait ? 0.3 : 1);
-    const { left, top, width, height } = this.window(viewAspect, zoom, building, phoneBox);
+    const { left, top, width, height } = crop(SHOTS[this.spec.key], this.aspect, viewAspect, { near: building, narrow: phoneBox, free: this.stage.free });
     const cx = (left + width / 2) * 2 - 1;
     const cy = 1 - (top + height / 2) * 2;
     CROP.set(1 / width, 0, 0, -cx / width, 0, 1 / height, 0, -cy / height, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -949,26 +928,6 @@ class DishScene {
 }
 
 // ---------------------------------------------------------------- a photographed dish
-
-// How bright the rim of a photograph is, 0 to 1.
-function brightEdge(image) {
-  const side = 24;
-  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
-  const pen = canvas.getContext('2d', { willReadFrequently: true });
-  pen.drawImage(image, 0, 0, side, side);
-  const { data } = pen.getImageData(0, 0, side, side);
-  let sum = 0;
-  let count = 0;
-  for (let y = 0; y < side; y++) {
-    for (let x = 0; x < side; x++) {
-      if (Math.min(x, y, side - 1 - x, side - 1 - y) > 1) continue;
-      const k = (y * side + x) * 4;
-      sum += (0.3 * data[k] + 0.59 * data[k + 1] + 0.11 * data[k + 2]) / 255;
-      count += 1;
-    }
-  }
-  return ramp(0.45, 0.95, sum / count);
-}
 
 // The whole photograph, large beside the words, with its edges fading into the page. The light opens on it
 // while the picture draws a little closer.
@@ -992,10 +951,15 @@ export class PhotoScene {
     this.scene.add(quad);
   }
 
+  bring() {
+    this.loading ??= this.load().catch((error) => { this.loading = null; throw error; });
+    return this.loading;
+  }
+
   async load() {
     const show = (picture) => {
       this.ratio = picture.image.width / picture.image.height;
-      this.glare = brightEdge(picture.image);
+      this.glare = glareOf(picture.image);
       this.ready = true;
     };
     const tiny = this.stage.texture(this.tiny, false, true).then((picture) => {       // a few hundred bytes: a soft version, there almost at once
@@ -1032,17 +996,11 @@ export class PhotoScene {
   // Beside the words on a wide screen, below them on a phone. Always the complete picture.
   aim(viewAspect, yaw, pitch, phoneBox) {
     const { width, height } = this.stage.box(this);
+    const { x, y, wide, tall, fade } = beside(this.ratio, width, height, phoneBox, this.glare);
     const u = this.uniforms;
-    const room = phoneBox ? { x: [0, 1], y: [0.10, 0.99] } : { x: [0.355, 1.0], y: [0.115, 1.0] };
-    const wide = (room.x[1] - room.x[0]) * width;
-    const tall = (room.y[1] - room.y[0]) * height;
-    const fit = Math.min(wide / this.ratio, tall) * 1.06;                 // a little larger than the space: only faded edge is lost
-    const half = [(fit * this.ratio) / 2, fit / 2];
-    const x = ((room.x[0] + room.x[1]) / 2) * width + yaw * width * 0.10;
-    const y = ((room.y[0] + room.y[1]) / 2) * height + pitch * height * 0.10;
     u.uScreen.value.set(width, height);
-    u.uPlace.value.set(x, y, half[0], half[1]);
-    u.uFade.value = Math.min(half[0], half[1]) * (phoneBox ? 0.33 : 0.36) * (1 + 0.45 * this.glare);      // white backgrounds fade over a longer way
+    u.uPlace.value.set(x + yaw * width * 0.10, y + pitch * height * 0.10, wide / 2, tall / 2);
+    u.uFade.value = fade;
     u.uZoom.value = 1.0 + 0.075 * (1 - (1 - clamp(this.clock / 6)) ** 3);  // the slow push in
     u.uLight.value = ramp(0.02, 1.1, this.clock);
   }
@@ -1055,7 +1013,7 @@ export class Stage {
     this.canvas = canvas;
     this.phone = phone;
     this.still = false;                                // true when the visitor prefers no animation
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });      // only with a graphics chip: the processor alone is too slow for a fall
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.autoClear = false;
     this.cache = new Map();
@@ -1078,7 +1036,11 @@ export class Stage {
     });
     [this.shadowOnSet, this.shadowOnFood] = this.shadows.map((target) => ({ value: target.depthTexture }));
     this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+    const first = new THREE.Scene();                   // have the shadow program ready before the first fall
+    first.add(new THREE.Mesh(new THREE.BufferGeometry(), this.depthOnly));
+    this.renderer.compile(first, new THREE.OrthographicCamera());
     this.scenes = SCENES.map((spec) => new DishScene(this, spec));
+    this.kept = [];                                    // the dishes in graphics memory, the last one seen at the end
     this.resize();
   }
 
@@ -1123,17 +1085,19 @@ export class Stage {
     return new PhotoScene(this, { file, tiny });
   }
 
-  // Fetch what a 3D dish needs before it is asked for.
-  async warm(key, id) {
-    await this.film();
-    const spec = SCENES.find((entry) => entry.key === key);
-    const look = spec.looks[id];
-    this.shape(key);
-    if (look.shape) this.shape(look.shape);
-    this.texture(`${SCENE_FILES}${look.photo}.webp`);
-    this.texture(`${SURFACE_FILES}${look.sheet || look.photo}.webp`, true);
-    this.texture(`${SURFACE_FILES}${look.relief || look.layout}.relief.webp`);
-    this.json(`${SURFACE_FILES}${look.layout}.json`);
+  // There is room for so many dishes in graphics memory. The ones nobody has seen for longest are let go. They come
+  // back out of the browser's own store when someone calls them up again.
+  seen(scene, id) {
+    this.kept = this.kept.filter((one) => one.scene !== scene || one.id !== id);
+    this.kept.push({ scene, id });
+    for (const one of [...this.kept]) {
+      if (this.kept.length <= (this.phone ? 10 : 24)) break;
+      if (one.scene.shown === one.id || one.scene.coming?.id === one.id) continue;
+      this.kept.splice(this.kept.indexOf(one), 1);
+      const { own } = one.scene.parts.get(one.id);
+      one.scene.parts.delete(one.id);
+      if (!this.kept.some((other) => other.id === one.id)) own.forEach((address) => this.forget(address));
+    }
   }
 
   json(address) {
@@ -1178,15 +1142,20 @@ export class Stage {
         fetch(`${SCENE_FILES}${name}.bin`, { priority }).then((response) => response.arrayBuffer()),
       ]);
       const read = shapeReader(buffer, manifest.bits);
-      const nodes = manifest.nodes.map((entry) => {
+      const nodes = [];
+      let since = performance.now();
+      for (const entry of manifest.nodes) {
         const { position, index, along } = read(entry);
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
         if (along) geometry.setAttribute('along', new THREE.BufferAttribute(along, 1));
         geometry.setIndex(new THREE.BufferAttribute(index, 1));
         geometry.computeVertexNormals();
-        return { entry, geometry };
-      });
+        nodes.push({ entry, geometry });
+        if (performance.now() - since < 12) continue;  // in small bites, so a slow phone still answers to the finger
+        await new Promise((next) => { setTimeout(next); });
+        since = performance.now();
+      }
       return { ...manifest, nodes };
     });
   }
@@ -1199,31 +1168,13 @@ export class Stage {
     this.pixel.value = this.quality;
   }
 
+  // Phones have an upright picture of the counter. True when the scenes had to change for it.
   setPhone(phone) {
-    if (phone === this.phone) return;
+    if (phone === this.phone) return false;
     this.phone = phone;
-    this.scenes.forEach((scene, index) => {
-      if (!scene.spec.phone) return;
-      const { state } = scene;
-      const fresh = new DishScene(this, scene.spec);
-      this.scenes[index] = fresh;
-      if (scene.loading) this.prepare(index).then(() => { if (state !== 'idle') fresh.finish(); });
-    });
-  }
-
-  prepare(index, ahead = false) {
-    const scene = this.scenes[index];
-    return scene ? this.bring(scene, ahead) : Promise.resolve(null);
-  }
-
-  // Load a scene once. ahead: nobody is looking at it yet, so it lets everything else go first.
-  bring(scene, ahead = false) {
-    if (!scene.loading) {
-      this.ahead = ahead;
-      scene.loading = scene instanceof PhotoScene ? scene.load() : Promise.all([this.film(), scene.load()]).then(() => scene);
-      this.ahead = false;
-    }
-    return scene.loading;
+    this.scenes = this.scenes.map((scene) => (scene.spec.phone ? new DishScene(this, scene.spec) : scene));
+    this.kept = this.kept.filter(({ scene }) => !scene.spec.phone);
+    return true;
   }
 
   // The rectangle a dish is drawn in: the full screen, or the part of a phone below the words (--seam in site.css).
@@ -1244,7 +1195,7 @@ export class Stage {
     p.dx += (p.x - p.dx) * Math.min(1, dt * 3.2);
     p.dy += (p.y - p.dy) * Math.min(1, dt * 3.2);
     const { renderer } = this;
-    const visible = list.filter(([scene, shift]) => scene?.ready && !scene.hidden && Math.abs(shift) < 1);
+    const visible = list.filter(([scene, shift]) => scene?.ready && Math.abs(shift) < 1);
     for (const [scene] of visible) scene.update(dt);
     renderer.setRenderTarget(null);
     renderer.setScissorTest(false);
@@ -1282,6 +1233,15 @@ export class Stage {
     this.quality = Math.max(least, this.quality - 0.25);
     this.slow = 0;
     this.resize();
+  }
+
+  // The coarsest picture at once, for a phone that stutters. False when there is nothing left to give up.
+  coarsen() {
+    const least = this.phone ? 1.25 : 1;
+    if (this.quality <= least) return false;
+    this.quality = least;
+    this.resize();
+    return true;
   }
 
   // Which hanging skewer is under the pointer?

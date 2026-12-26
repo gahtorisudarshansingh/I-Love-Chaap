@@ -4,8 +4,9 @@
 
 import { CATEGORIES, MENU, itemById } from '../data/menu.js';
 import { CREDITS, PHOTOS } from '../data/photos.js';
-import { LOOKS, SCENE_OF } from './looks.js';
-import { $, POSTER, copyHtml, drawCopy, escape, fitTitle, freshChoice, icon, onSlowLine, standIn, useCopy } from './plate.js';
+import { Cover, POSTER, WEIGHT, callUp, pictureOf, tinyOf, worthIt } from './cover.js';
+import { SCENE_OF } from './looks.js';
+import { $, copyHtml, drawCopy, escape, fitTitle, freshChoice, icon, useCopy } from './plate.js';
 
 const SLIDE = 800;
 const easing = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
@@ -21,19 +22,12 @@ const order = new Map(MENU.map((item, i) => [item.id, i]));
 export const neighbour = (id, step) => MENU[order.get(id) + step]?.id;
 export const between = (from, to) => Math.sign(order.get(to) - order.get(from));
 
-// The still picture of a dish, for the menu and for browsers without 3D.
-export const pictureOf = (id) => (SCENE_OF[id] ? `assets/scenes/${LOOKS[SCENE_OF[id]][id].photo}.webp` : `assets/dishes/${PHOTOS[id]?.same || id}.webp`);
-export const standInFor = (id) => {                    // pictures that stand in for a 3D dish while it loads
-  const { photo } = LOOKS[SCENE_OF[id]][id];
-  return { bare: `assets/scenes/${SCENE_OF[id]}_empty.webp`, full: `assets/scenes/${photo}.webp`, tiny: `assets/scenes/tiny/${photo}.webp` };
-};
-export const thumbOf = (id) => `assets/dishes/thumb/${id}.webp`;
-const tinyOf = (id) => `assets/dishes/tiny/${PHOTOS[id]?.same || id}.webp`;
-
 export class DishView {
-  constructor(host, addToOrder) {
+  // bringStage fetches the 3D and hands it over, null where there is none.
+  constructor(host, addToOrder, bringStage) {
     this.host = host;
     this.add = addToOrder;
+    this.bringStage = bringStage;
     this.stage = null;
     this.now = null;                                   // the dish on the page
     this.last = null;                                  // the one sliding away
@@ -64,14 +58,10 @@ export class DishView {
     })
       + (lent.length ? `<p class="credit">Representative photo by ${lent.map((one) => `<a href="${one.link}" target="_blank" rel="noopener">${escape(one.who)}</a>`).join(', ')}</p>` : '')
       + (next ? `<button class="next" type="button" data-step="1"><span>${escape(itemById.get(next).name)}</span>${icon('down')}</button>` : '');
-    if (!this.stage) {                                 // no 3D here, or not yet: a plain picture
-      if (SCENE_OF[id]) section.style.setProperty('--photo', `url("${new URL(pictureOf(id), document.baseURI)}")`);
-      else section.insertAdjacentHTML('beforeend', `<figure class="framed"><img src="${pictureOf(id)}" alt="${escape(item.name)}"></figure>`);
-    }
     return section;
   }
 
-  // Which picture the stage draws for a dish.
+  // What the stage draws for a dish. Nothing without a stage: then the page has the photograph itself.
   sceneFor(id) {
     if (!this.stage) return null;
     const key = SCENE_OF[id];
@@ -96,28 +86,25 @@ export class DishView {
     if (this.now?.id === id) return;
     const before = this.now;
     this.settle();
-    const choice = freshChoice(id);
     const section = this.build(id);
-    drawCopy(section, choice);
-    const scene = this.sceneFor(id);
-    this.now = { id, section, choice, scene };
+    const page = { id, section, choice: freshChoice(id), kind: SCENE_OF[id] || null, scene: this.sceneFor(id), call: null, here: false };
+    drawCopy(section, page.choice);
+    this.now = page;
     this.host.append(section);
+    page.cover = new Cover(section, page.kind);
     document.fonts.ready.then(() => fitTitle($('.title', section)));
-    if (before && scene && scene === before.scene) {   // same plate, other flavour: the food changes, the page stays
+
+    // same plate, other dish: the food changes, the page stays
+    const stays = !!page.kind && !!page.scene?.ready && page.scene === before?.scene && before.call.how !== 'photo';
+    before?.call?.stop();
+    if (page.kind) this.callUp(page, { stays });
+    else if (page.scene) page.scene.bring().catch((error) => console.warn(`No picture of ${id}.`, error));
+    else page.cover.photo(id);
+
+    if (stays) {
       before.section.remove();
-      scene.setLook(id);
-      this.reveal(60);
-      return;
-    }
-    if (scene && SCENE_OF[id]) scene.restage(id);
-    if (scene) {
-      const load = () => this.stage.bring(scene);
-      const loading = SCENE_OF[id] && !scene.ready ? standIn(section, standInFor(id), load, 120).done : load();
-      loading.catch((error) => console.warn(`No picture of ${id}.`, error));
-    } else if (SCENE_OF[id] && !document.documentElement.classList.contains('flat')) {
-      standIn(section, standInFor(id), () => new Promise((done) => { this.now.uncover = done; }), 60);
-    }
-    if (before && direction && !this.stage?.still) {
+      this.arrive(60);
+    } else if (before && direction && !this.stage?.still) {
       this.last = before;
       before.section.inert = true;
       this.slide = { at: performance.now(), direction };
@@ -128,28 +115,47 @@ export class DishView {
     }
   }
 
-  // The 3D has arrived. If a dish is already on the page it takes over from the picture there.
-  attach(stage) {
-    this.stage = stage;
-    if (!this.now) return;
-    const { id, section, uncover } = this.now;
-    const scene = this.sceneFor(id);
-    this.now.scene = scene;
-    if (SCENE_OF[id]) scene.restage(id);
-    if (stage.still) scene.finish();
+  // Let the dish fall, or show its photograph.
+  callUp(page, { stays = false, patience } = {}) {
+    const { id, cover, section } = page;
+    const ready = !!page.scene?.has(id);
+    if (page.scene?.ready && !stays && !ready) page.scene.rewind();        // an empty plate to begin with
+    page.call = callUp({
+      cover,
+      id,
+      patience,
+      ready,
+      behind: stays ? 'dish' : page.scene?.ready ? 'plate' : null,
+      weight: page.scene?.ready ? WEIGHT.look : WEIGHT.dish + (this.stage ? 0 : WEIGHT.code),
+      load: async () => {
+        if (!(await this.bringStage())) throw new Error('This browser shows no 3D');
+        page.scene ??= this.sceneFor(id);
+        await page.scene.bring(id);
+      },
+      onFall: () => {
+        cover.lift();
+        if (stays) page.scene.change(id);
+        else page.scene.restage(id);
+        if (page.here) this.begin(page);
+      },
+      onPhoto: () => section.classList.add('shown'),
+      onLate: () => {
+        page.scene.restage(id);
+        page.scene.finish();
+        cover.lift();
+      },
+    });
+  }
+
+  begin({ scene }) {
+    if (this.stage.still) scene.finish();
     else scene.start();
-    if (!SCENE_OF[id]) scene.clock = Math.max(scene.clock, 1.2);        // the light is already on
-    stage.bring(scene).then(() => {
-      uncover?.();
-      const plain = $('.framed', section);
-      plain?.classList.add('gone');
-      setTimeout(() => plain?.remove(), 500);
-    }).catch((error) => console.warn(`No picture of ${id}.`, error));
   }
 
   close() {
     if (!this.now) return;
     this.settle();
+    this.now.call?.stop();
     this.now.section.remove();
     this.now = null;
   }
@@ -167,27 +173,44 @@ export class DishView {
     this.last.section.style.transform = `translate3d(0, ${-direction * t * 100}%, 0)`;
   }
 
-  arrive() {
-    const { scene } = this.now;
-    if (scene) {
-      if (this.stage.still) scene.finish();
-      else scene.start();
-    }
-    this.reveal(this.stage?.still || !scene ? 0 : 280);
-    this.now.section.focus({ preventScroll: true });
-    // have the next one ready
-    const next = neighbour(this.now.id, 1);
-    if (this.stage && next && !onSlowLine()) setTimeout(() => { if (this.open) this.warm(next); }, 900);
+  arrive(wait = this.stage?.still || !this.now.scene ? 0 : 280) {
+    const page = this.now;
+    page.here = true;
+    if (page.kind ? page.call.how === 'fall' : page.scene) this.begin(page);
+    setTimeout(() => page.section.classList.add('shown'), wait);
+    page.section.focus({ preventScroll: true });
+    this.lookAhead(page);
   }
 
-  warm(id) {
-    if (SCENE_OF[id]) { this.stage.warm(SCENE_OF[id], id); return; }
-    new Image().src = pictureOf(id);
+  // Have the next dish ready while someone looks at this one. On a slow line that is only its photograph.
+  async lookAhead(page) {
+    const next = neighbour(page.id, 1);
+    await page.call?.done;
+    await new Promise((done) => { setTimeout(done, page.call?.how === 'fall' ? 2600 : 900); });    // let the fall run smoothly first
+    if (!next || this.now !== page) return;
+    if (SCENE_OF[next] && this.stage && await worthIt(next)) this.sceneFor(next).bring(next, true).catch(() => {});
+    else new Image().src = pictureOf(next);
   }
 
-  reveal(wait) {
-    const { section } = this.now;
-    setTimeout(() => section.classList.add('shown'), wait);
+  // The dish on the page once more, now that the line is better or things may move again.
+  again(patience) {
+    const page = this.now;
+    if (!page?.kind) { page?.scene?.start(); return; }
+    page.call.stop();
+    if (patience) page.cover.id = null;                // asked for on purpose: this fall may take a while to load
+    this.callUp(page, { patience });
+  }
+
+  // The 3D is gone: what is on the page becomes a photograph.
+  leaveStage() {
+    this.stage = null;
+    this.solid.clear();
+    this.photos.clear();
+    if (this.last) this.last.scene = null;
+    if (!this.now) return;
+    this.now.scene = null;
+    if (this.now.kind) this.again();
+    else this.now.cover.photo(this.now.id);
   }
 
   // Called every frame. Returns what the stage has to draw: [scene, screens below the top].

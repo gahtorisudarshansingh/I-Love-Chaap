@@ -3,12 +3,16 @@
 import { MENU, OUTLETS, itemById } from '../data/menu.js';
 import { SETTINGS } from '../data/settings.js';
 import { cart, rupees } from './cart.js';
-import { DishView, between, neighbour, pictureOf, standInFor } from './dish.js';
+import { Cover, POSTER, WEIGHT, callUp, worthIt } from './cover.js';
+import { DishView, between, neighbour } from './dish.js';
+import { small } from './frame.js';
 import { mountNudge } from './orders.js';
-import { $, $$, POSTER, copyHtml, drawCopy, freshChoice, icon, onSlowLine, setPace, standIn, useCopy } from './plate.js';
+import * as pace from './pace.js';
+import { $, $$, copyHtml, drawCopy, freshChoice, icon, useCopy } from './plate.js';
 import { current, leave, leaveAll, onRoute, visit } from './router.js';
 import { mountSheets, syncSheets } from './sheets.js';
 
+const began = performance.now();
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 // Moving or still. The food always falls by itself; anyone who prefers a still page can stop it, and that is remembered.
@@ -22,9 +26,10 @@ const calm = {
   set(off) {
     try { localStorage.setItem('ilc-motion', off ? 'off' : 'on'); } catch { /* private browsing */ }
     document.documentElement.classList.toggle('calm', off);
+    pace.setStill(off);
   },
 };
-const small = matchMedia('(max-width: 540px), (max-width: 820px) and (orientation: portrait), (max-aspect-ratio: 3/4)');
+pace.setStill(calm.matches);
 
 // ---------------------------------------------------------------- the stops
 
@@ -94,14 +99,14 @@ const tabButtons = $$('button', tabs);
 
 const choices = STATIONS.map((station) => freshChoice(Object.keys(station.options)[0]));
 
-function drawChoice(i) {
+function drawChoice(i, chosen = false) {
   const section = sections[i + FIRST];
   drawCopy(section, choices[i]);
   $$('[data-look]', section).forEach((button) => button.setAttribute('aria-pressed', button.dataset.look === choices[i].id));
   const options = $('.options', section);
-  if (options && options.scrollWidth > options.clientWidth) {   // on a phone the row scrolls: keep the chosen one in view
-    const chosen = $('[aria-pressed="true"]', options);
-    const left = chosen.offsetLeft - options.offsetLeft - (options.clientWidth - chosen.offsetWidth) / 2;
+  if (chosen && options.scrollWidth > options.clientWidth) {   // on a phone the row scrolls: keep the chosen one in view
+    const button = $('[aria-pressed="true"]', options);
+    const left = button.offsetLeft - options.offsetLeft - (options.clientWidth - button.offsetWidth) / 2;
     options.scrollTo({ left, behavior: calm.matches ? 'auto' : 'smooth' });
   }
 }
@@ -110,15 +115,9 @@ function chooseLook(i, id) {
   if (choices[i].id === id) return;
   choices[i].id = id;
   choices[i].quantity = 1;
-  drawChoice(i);
-  if (stage) stage.scenes[i + FIRST].setLook(id);
-  else showPhotograph(i);
-}
-
-// Only used where 3D is not available: the studio photograph of the chosen dish.
-const photograph = (address) => `url("${new URL(address, document.baseURI)}")`;
-function showPhotograph(i) {
-  sections[i + FIRST].style.setProperty('--photo', photograph(pictureOf(choices[i].id)));
+  drawChoice(i, true);
+  call(i + FIRST, { flavour: true });
+  if (index === i + FIRST) lookAhead(index);
 }
 
 STATIONS.forEach((_, i) => drawChoice(i));
@@ -185,7 +184,7 @@ mountNudge();
 let index = 0;
 let position = 0;
 let slide = null;
-const view = new DishView($('.plates'), addToOrder);
+const view = new DishView($('.plates'), addToOrder, () => bringStage());
 const sliding = () => slide || view.slide;
 
 function markTabs() {
@@ -214,32 +213,88 @@ function goTo(target) {
     index = next;
     position = next;
     track.style.transform = `translate3d(0, ${-position * 100}%, 0)`;
-    leaveAll();
-    expect(index);
-    arrive(index);
+    leaveAll();                                        // calls up the dish there, see onRoute
     return;
   }
   if (next === index || slide) return;
   slide = { from: index, to: next, at: performance.now(), time: calm.matches ? 0 : Math.abs(next - index) > 1 ? 1100 : 800 };
   index = next;
   markTabs();
-  expect(index);
+  call(index);
 }
 
-// On a slow connection a picture stands in for a dish whose 3D is still loading.
-function posterOf(i) {
-  if (i === 0) return { bare: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_empty.webp`, full: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_full.webp` };
-  return standInFor(choices[i - FIRST].id);
+// ---------------------------------------------------------------- what is on the plate
+
+const covers = sections.slice(0, LAST).map((section, i) => new Cover(section, i ? STATIONS[i - FIRST].cat : 'counter'));
+const calls = [];                                      // the dish called up at each stop, and whether it falls or is a photograph
+const dishAt = (i) => (i ? choices[i - FIRST].id : 'counter');
+const show = (i) => sections[i].classList.add('shown');
+
+// Someone is on the way to a stop, or wants another flavour there. From this moment on the dish has a second to be ready.
+function call(i, { flavour = false, patience } = {}) {
+  if (i === LAST) return;
+  const id = dishAt(i);
+  const before = calls[i];
+  if (before?.id === id && before.how === 'wait' && !patience) return;     // on its way already
+  before?.stop();
+  const cover = covers[i];
+  const scene = stage?.scenes[i];
+  const stays = flavour && !!scene?.ready && before?.how !== 'photo';      // the old flavour is on the plate until the new one is here
+  calls[i] = callUp({
+    cover,
+    id,
+    patience,
+    ready: !!scene?.has(id),
+    behind: stays ? 'dish' : scene?.ready ? 'plate' : null,
+    weight: scene?.ready ? WEIGHT.look : WEIGHT.dish + (stage ? 0 : WEIGHT.code),
+    load: async () => {
+      const found = await bringStage();
+      if (!found) throw new Error('This browser shows no 3D');
+      await found.scenes[i].bring(id);
+    },
+    onFall() {
+      const plate = stage.scenes[i];
+      cover.lift();
+      if (stays) plate.change(id);
+      else if (flavour || plate.shown !== id) plate.restage(id);
+      if (i === index && !slide && !view.open) begin(i);
+    },
+    onPhoto() { show(i); },
+    onLate() {
+      const plate = stage.scenes[i];
+      plate.restage(id);
+      if (i === index || !i) plate.finish();           // whoever has moved on sees it fall next time
+      cover.lift();
+    },
+  });
 }
-const waiting = new Map();
-function expect(i) {
-  if (i === LAST || stage?.scenes[i].ready || document.documentElement.classList.contains('flat')) return null;
-  if (!waiting.has(i)) {
-    const cover = standIn(sections[i], posterOf(i), () => stageHere.then((it) => it?.prepare(i)), 0);
-    waiting.set(i, cover);
-    cover.done.then(() => waiting.delete(i), (error) => console.warn(error));
+
+function begin(i) {
+  const scene = stage.scenes[i];
+  if (stage.still) scene.finish();
+  else scene.start();
+  setTimeout(show, stage.still ? 0 : 2600, i);         // the words normally come with the food, see tick()
+}
+
+function arrive(i) {
+  // the plates left behind are cleared, so the food falls again on every visit
+  if (stage && !stage.still) stage.scenes.forEach((other, k) => { if (k && k !== i && other.state !== 'idle') other.rewind(); });
+  if (i === LAST) { show(i); return; }
+  if (calls[i].how === 'fall') begin(i);
+  else setTimeout(show, 1200, i);                      // never leave someone waiting on the picture to read a price
+  lookAhead(i);
+}
+
+// Have the next two dishes ready while someone looks at this one. On a slow line only the photograph of the next.
+async function lookAhead(from) {
+  const mine = calls[from];
+  await mine.done;
+  await new Promise((done) => { setTimeout(done, mine.how === 'fall' ? 2400 : 300); });        // let the fall run smoothly first
+  for (const i of [from + 1, from + 2]) {
+    if (i >= LAST || index !== from || view.open || calls[from] !== mine) return;
+    if (await worthIt(dishAt(i))) await bringStage().then((found) => found?.scenes[i].bring(dishAt(i), true)).catch(() => {});
+    else if (i === from + 1 && !navigator.connection?.saveData) await covers[i].expect(dishAt(i), false).there;
   }
-  return waiting.get(i);
 }
 
 const canStep = (direction) => (view.open ? !!neighbour(view.now.id, direction) : index + direction >= 0 && index + direction <= LAST);
@@ -266,21 +321,6 @@ const step = (() => {
 
 const easing = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 
-function arrive(i) {
-  const scene = stage?.scenes[i];
-  if (!scene) { sections[i].classList.add('shown'); return; }
-  if (stage.still) scene.finish();
-  else {
-    // the plates left behind are cleared, so the food falls again on every visit
-    stage.scenes.forEach((other, k) => { if (k !== i && k !== 0 && other.state !== 'idle') other.rewind(); });
-    scene.start();
-  }
-  lookAhead(i);
-  // never leave someone waiting on the picture to read a price
-  const wait = stage.still ? 0 : scene.ready ? 2600 : 1500;
-  setTimeout(() => sections[i].classList.add('shown'), wait);
-}
-
 // ---------------------------------------------------------------- what the address says is open
 
 const home = document.title;
@@ -293,7 +333,7 @@ onRoute((route, how, detail) => {
   track.inert = view.open;
   document.title = dish ? `${itemById.get(dish).name} | I Love Chaap, Haldwani` : home;
   if (view.open !== !!before) tag.classList.remove('on');
-  if (!view.open && !route.sheet) { expect(index); arrive(index); }
+  if (!view.open && !route.sheet) { call(index); arrive(index); }
   syncSheets(route, detail);
   markTabs();
 });
@@ -378,7 +418,7 @@ document.addEventListener('click', (event) => {
     else visit({ dish: null, sheet: 'menu' }, { replace: true, detail: { cat: target.dataset.menu } });
   }
   else if (target.dataset.step) {
-    if ('watch' in target.dataset && stage && calm.matches) setMotion(true, false);
+    if ('watch' in target.dataset && calm.matches) setMotion(true, false);
     step(Number(target.dataset.step));
   }
   else visit({ sheet: target.dataset.open }, { detail: target.dataset });
@@ -387,8 +427,6 @@ document.addEventListener('click', (event) => {
 // ---------------------------------------------------------------- the 3D stage
 
 let stage = null;
-let arrived;                                           // called with the stage once its code is here, with null where there is no 3D
-const stageHere = new Promise((done) => { arrived = done; });
 const canvas = $('#stage');
 const tag = Object.assign(document.createElement('div'), { className: 'tag' });
 document.body.append(tag);
@@ -461,70 +499,98 @@ function tick(now) {
         stage.frame(drawn, position);
       }
     }
+    judge(now - last);
   } else if (view.slide) view.frame(now);
   last = now;
 }
 
-// Tell the stage which part of the opening screen the words leave free on a phone.
+// A fall that stutters is cut short: the finished dish instead, and a coarser picture next time. When that stutters
+// as well, this phone gets photographs from then on.
+function judge(time) {
+  const scene = view.open ? view.now.scene : stage.scenes[index];
+  const falling = scene?.spec && scene.state === 'building' && !slide && !stage.loading && !document.hidden;
+  if (!pace.stutters(falling ? time : null)) return;
+  if (!stage.coarsen()) { showPhotographs('the falls stutter on this device', true); return; }
+  const [cover, id] = view.open ? [view.now.cover, view.now.id] : [covers[index], dishAt(index)];
+  cover.photo(id).then(() => {
+    if (scene.state === 'building') scene.finish();
+    cover.lift();
+  });
+}
+
+// Which part of the opening screen the words leave free on a phone.
 function measureOpening() {
-  if (!stage) return;
   const copy = $('.copy', sections[0]);
   const next = $('.next', sections[0]);
   const floor = next.offsetTop || innerHeight - 16;
-  stage.free = [(copy.offsetTop + copy.offsetHeight + 8) / innerHeight, floor / innerHeight];
+  const free = [(copy.offsetTop + copy.offsetHeight + 8) / innerHeight, floor / innerHeight];
+  covers[0].free = free;
+  covers[0].fit();
+  if (stage) stage.free = free;
 }
 
-// No 3D here: show the finished studio photographs instead. Ordering works exactly the same.
-function showPhotographs(reason) {
-  console.warn('3D is not available here, using photographs.', reason);
-  stage = null;
-  canvas.classList.remove('on');
-  motionSwitch?.remove();
-  view.stage = null;
-  sections[0].style.setProperty('--photo', photograph(`assets/scenes/counter_${small.matches ? 'm' : 'd'}_full.webp`));
-  STATIONS.forEach((_, i) => showPhotograph(i));
-  sections.forEach((section) => section.classList.add('shown'));
-  document.documentElement.classList.add('flat');
-}
-
-// The 3D comes in behind the picture of the counter: first something to look at, then the heavy part.
+// The 3D: only fetched where the line and the phone are up to it, see pace.js. Until then, and wherever it never
+// comes, the page works with photographs.
 const HEAVY = ['js/stage.js', 'js/shaders.js', 'js/shapes.js', 'vendor/three.module.min.js', 'vendor/three.core.min.js'];
+let coming = null;
+function bringStage() {
+  coming ??= openStage().catch((error) => { coming = null; throw error; });    // the line dropped: the next click tries again
+  return coming;
+}
 async function openStage() {
-  const atMost = (time) => new Promise((done) => { setTimeout(done, time); });
-  if (!view.open) {
-    const counter = expect(0);
-    await Promise.race([counter.seen, atMost(3500)]);
-    if (performance.now() > 1500) await Promise.race([counter.whole, atMost(7000)]);      // slow line: the skewers first, the 3D after
-  }
+  if (!pace.able()) return null;
   for (const file of HEAVY) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: file }));
+  const { Stage } = await import('./stage.js');
   try {
-    const { Stage } = await import('./stage.js');
     stage = new Stage(canvas, { phone: small.matches });
   } catch (error) {
-    showPhotographs(error);
-    arrived(null);
-    return;
+    console.info('No 3D on this device, photographs instead.', error.message);
+    pace.giveUp(true);
+    return null;
   }
-  stage.still = calm.matches;
-  measureOpening();
-  canvas.addEventListener('webglcontextlost', () => showPhotographs('graphics memory was taken away'), { once: true });
+  const mine = stage;
+  canvas.addEventListener('webglcontextlost', () => { if (stage === mine) showPhotographs('graphics memory was taken away'); });
   canvas.classList.add('on');
-  if (stage.still) stage.scenes.forEach((scene) => scene.finish());
-  arrived(stage);
-  view.attach(stage);
-  offerMotion();
-  if (view.open) return;
-  expect(index);
-  arrive(index);
-  await stage.prepare(index)?.catch(() => {});
-  setPace(performance.now() > 6000);                   // a slow connection: show finished pictures sooner from here on
+  stage.still = calm.matches;
+  view.stage = stage;
+  measureOpening();
+  return stage;
 }
 
-// Fetch the next two dishes while someone looks at this one. On a slow line each loads when it is needed.
-async function lookAhead(from) {
-  if (onSlowLine()) return;
-  for (const i of [from + 1, from + 2]) await stage?.prepare(i, true).catch((error) => console.warn(error));
+// Photographs from here on. Ordering is exactly the same.
+function showPhotographs(reason, remember = false) {
+  console.info(`Photographs instead of 3D: ${reason}.`);
+  pace.giveUp(remember);
+  coming = Promise.resolve(null);
+  const old = stage;
+  stage = null;
+  view.leaveStage();
+  motionSwitch?.remove();
+  if (!view.open) call(index);
+  const here = view.open ? view.now.call : calls[index];
+  (here?.done || Promise.resolve()).then(() => {       // the photograph is over it now
+    canvas.classList.remove('on');
+    old?.renderer.dispose();
+    old?.renderer.forceContextLoss();
+  });
 }
+
+// The line has changed: a dish that had to make do with its photograph can get its 3D now, and one that has
+// no picture at all because the line dropped gets it.
+function lineChanged() {
+  if (view.open && !view.now.kind) {
+    const { scene, cover, id } = view.now;
+    if (scene) scene.bring().catch(() => {});
+    else cover.photo(id);
+    return;
+  }
+  const [now, cover] = view.open ? [view.now.call, view.now.cover] : [calls[index], covers[index]];
+  if (now?.how !== 'photo' || (cover.id && !pace.fit())) return;
+  if (view.open) view.again();
+  else call(index);
+}
+pace.onChange(lineChanged);
+addEventListener('online', lineChanged);
 
 // Some computers have animation effects switched off. Respect that, but let people choose to see the food move.
 let motionSwitch = null;
@@ -536,37 +602,52 @@ function drawSwitch() {
 }
 function setMotion(on, replay = true) {
   calm.set(!on);
-  stage.still = !on;
-  stage.pointer.x = stage.pointer.y = 0;
-  stage.scenes.forEach((scene, i) => (on && (replay || i !== index) ? scene.rewind() : scene.finish()));
-  if (view.open) { view.now.scene.rewind(); if (on) view.now.scene.start(); else view.now.scene.finish(); }
+  if (stage) {
+    stage.still = !on;
+    stage.pointer.x = stage.pointer.y = 0;
+    stage.scenes.forEach((scene, i) => (on && (replay || i !== index) ? scene.rewind() : scene.finish()));
+  }
   sections.forEach((section, i) => { if (i !== 0 && i !== index) section.classList.toggle('shown', !on); });
-  if (on && replay) arrive(index);
   drawSwitch();
+  if (view.open) { if (on) view.again(8000); else view.now.scene?.finish(); return; }
+  if (!on || !replay || index === LAST) return;
+  covers[index].id = null;                             // asked for on purpose: this fall may take a while to load
+  call(index, { patience: 8000 });
 }
 function offerMotion() {
-  if (!system.matches && !calm.matches) return;
+  if (!pace.able() || (!system.matches && !calm.matches)) return;
   motionSwitch = Object.assign(document.createElement('button'), { type: 'button', className: 'motion' });
   motionSwitch.addEventListener('click', () => setMotion(calm.matches));
   $('.links').prepend(motionSwitch);
   drawSwitch();
 }
 
+let upright = small.matches;
 addEventListener('resize', () => {
   markTabs();
-  if (!stage) return;
-  stage.setPhone(small.matches);
-  stage.resize();
+  stage?.setPhone(small.matches);
+  stage?.resize();
   measureOpening();
+  covers.forEach((cover) => cover.fit());
+  view.now?.cover.fit();
+  if (upright === small.matches) return;
+  upright = small.matches;                             // the counter has another picture for upright screens
+  Object.assign(covers[0], { id: null, waiting: null });
+  calls[0]?.stop();
+  calls[0] = null;
+  if (index === 0) call(0, { patience: 1 });
 });
 document.fonts?.ready.then(() => { markTabs(); measureOpening(); });
 markTabs();
+measureOpening();
+offerMotion();
 if (calm.matches) sections.forEach((section) => section.classList.add('shown'));   // still mode: nothing to wait for
 requestAnimationFrame(tick);
-openStage();
+pace.opened(performance.now() - began);
 
 const first = current();                               // a link can open a dish or a sheet right away
 if (first.dish || first.sheet) visit({}, { replace: true });
+if (!view.open) { call(0); arrive(0); }
 
 window.__early?.click();                               // pressed before all of this had loaded
-window.__menu = { goTo, step, visit, view, get idx() { return index; }, get stage() { return stage; }, cart };
+window.__menu = { goTo, step, visit, view, get idx() { return index; }, get stage() { return stage; }, cart, calls, covers, pace };

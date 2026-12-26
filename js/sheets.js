@@ -4,7 +4,8 @@ import { CATEGORIES, MENU, OUTLETS, REVIEWS } from '../data/menu.js';
 import { CREDITS } from '../data/photos.js';
 import { cart, rupees } from './cart.js';
 import { mountCheckout, openCheckout } from './checkout.js';
-import { thumbOf } from './dish.js';
+import { thumbOf } from './cover.js';
+import * as pace from './pace.js';
 import { $, $$, escape, icon } from './plate.js';
 import { leave, visit } from './router.js';
 
@@ -19,12 +20,16 @@ let place = 0;                                         // how far down the menu 
 export function syncSheets({ sheet }, { cat, item } = {}) {
   for (const [name, dialog] of Object.entries(sheets)) {
     if (dialog.open && name !== sheet) {
-      if (name === 'menu') place = $('.menu-body', menu).scrollTop;
+      if (name === 'menu') {
+        place = $('.menu-body', menu).scrollTop;
+        if (!pace.good()) holdPictures(true);
+      }
       dialog.close();
     }
   }
   const dialog = sheets[sheet];
   if (!dialog) return;
+  if (sheet === 'menu') { drawMenu(); holdPictures(false); }
   const fresh = !dialog.open;
   if (fresh) dialog.showModal();
   if (sheet === 'cart' && fresh) openCheckout();
@@ -40,7 +45,8 @@ export function syncSheets({ sheet }, { cat, item } = {}) {
 
 export function mountSheets({ addToOrder }) {
   add = addToOrder;
-  drawMenu();
+  const quiet = window.requestIdleCallback || ((run) => setTimeout(run, 3000));
+  quiet(drawMenu);                                     // 144 dishes take a slow phone a moment: not while the page opens
   mountCheckout(sheets.cart, addToOrder);
   drawOutlets();
   for (const dialog of Object.values(sheets)) {
@@ -53,7 +59,24 @@ export function mountSheets({ addToOrder }) {
 
 // ---------------------------------------------------------------- full menu
 
+// On a slow line the small pictures still on their way would hold up the photograph of the dish someone has tapped.
+// They stop there, and come in when the menu is opened again.
+function holdPictures(stop) {
+  for (const image of $$('img', menu)) {
+    if (stop && !(image.complete && image.naturalWidth) && image.hasAttribute('src')) {
+      image.dataset.later = image.getAttribute('src');
+      image.removeAttribute('src');
+    } else if (!stop && image.dataset.later) {
+      image.src = image.dataset.later;
+      delete image.dataset.later;
+    }
+  }
+}
+
+let drawn = false;
 function drawMenu() {
+  if (drawn) return;
+  drawn = true;
   $('.chips', menu).innerHTML = CATEGORIES.map((c) => `<button type="button" data-chip="${c.id}">${c.short}</button>`).join('');
   $('.menu-body', menu).innerHTML = CATEGORIES.map((category) => `
     <section class="group" data-group="${category.id}">

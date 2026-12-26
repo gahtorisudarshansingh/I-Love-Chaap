@@ -56,7 +56,8 @@ class Orders {
 
 export const orders = new Orders();
 
-const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`;
+// ₹1,23,456: three digits, then groups of two. Written out here because the browser's own way takes a slow phone a quarter of a second to start.
+export const rupees = (amount) => `₹${String(amount).replace(/(\d)(?=(\d\d)+\d$)/g, '$1,')}`;
 
 // The order as a message for the counter.
 export function describe(order) {
@@ -68,7 +69,7 @@ export function describe(order) {
   if (order.discount) text.push(`First order offer ${order.percent}%: -${rupees(order.discount)}`);
   if (order.fee) text.push(`Delivery: ${rupees(order.fee)}`);
   text.push(`*${order.paid ? 'Paid' : 'Total'}: ${rupees(order.total)}*${order.feeUnknown ? ' plus delivery' : ''}`);
-  if (order.paid) text.push(`UPI reference: ${order.reference}`);
+  if (order.paid) text.push(order.reference ? `UPI reference: ${order.reference}` : 'I am sending the screenshot of the payment next.');
   text.push('', `Name: ${order.name}`, `Phone: ${order.phone}`);
   if (order.mode === 'Delivery') text.push(`Deliver to: ${order.address}`, `Nearest counter: ${outlet.name}`);
   else text.push(`${order.mode} at: ${outlet.name}`);

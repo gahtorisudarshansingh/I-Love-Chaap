@@ -2,7 +2,7 @@
 
 import { itemById, OUTLETS, WHATSAPP } from '../data/menu.js';
 import { SETTINGS } from '../data/settings.js';
-import { orders } from './orders.js';
+import { orders, rupees } from './orders.js';
 
 const KEY = 'ilc-order-v1';
 const blank = () => ({ lines: {}, mode: 'Pickup', outlet: 'kusumkhera', name: '', phone: '', address: '', note: '' });
@@ -15,7 +15,7 @@ function read() {
   }
 }
 
-export const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`;
+export { rupees };
 export const outletOf = (id) => OUTLETS.find((outlet) => outlet.id === id) || OUTLETS[0];
 export const whatsapp = (text) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
 

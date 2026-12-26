@@ -8,13 +8,15 @@ The website of [I Love Chaap](https://www.instagram.com/ilovechaaphaldwani/), so
 
 - **The food falls in real 3D.** 35 dishes are models made in Blender: every piece tumbles, lands and settles, gravy pours, the wok is tossed. Change the flavour and the old one is flicked off the plate.
 - **All 144 dishes have their own page** with a picture, portions and prices. Flick up or down for the next one.
-- **Two ways to order:** pay by UPI on the site, or send the order on WhatsApp.
+- **Two ways to order:** pay by UPI, which opens the payment app on the phone with the amount filled in, or send the order on WhatsApp.
 - **15% off the first order**, taken off in the cart. After the food arrives the site offers a link to rate the shop on Google.
+- **Quick on slow phones and slow internet:** a dish that cannot fall within a second of the click shows its photograph straight away. The falls come back by themselves when the line is good again.
 - Works on phones, without 3D graphics, and with animations switched off. No framework, no build step, no tracking.
 
 ![Pages](preview/desktop.jpg)
 ![Menu, dish page, order and payment](preview/menu-and-order.jpg)
 ![On a phone](preview/phone.jpg)
+![Paying on a phone: Android lists its payment apps, on an iPhone the page does](preview/payment.jpg)
 
 ## Look at it on your computer
 
@@ -33,6 +35,7 @@ Prices marked `app` in `data/menu.js` come from Swiggy or Zomato and may include
 | `index.html`, `css/site.css` | the page and its looks |
 | `js/main.js` | the pages along the counter: scrolling, tabs, flavours |
 | `js/dish.js` | the page every dish has |
+| `js/cover.js`, `js/pace.js`, `js/frame.js` | falling or photograph: how fast the line and the phone are, and where the pictures sit |
 | `js/stage.js`, `js/shaders.js`, `js/shapes.js`, `js/looks.js` | the 3D stage: falls, lights, shadows, how shapes are stored, and which files each dish uses |
 | `js/checkout.js`, `js/cart.js`, `js/orders.js` | order, payment, earlier orders, rating |
 | `assets/scenes`, `assets/surfaces` | the 3D dishes: shapes, studio pictures, surface colours |

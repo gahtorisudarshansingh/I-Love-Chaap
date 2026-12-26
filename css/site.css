@@ -141,21 +141,24 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
 .tag b { font: 800 16px/1 var(--label); margin-left: 8px; }
 .tag.on { opacity: 1; }
 
-/* a picture of the plate while its 3D is on the way. The size matches the first moment of the scene */
+/* the photograph of a dish: for the moment its 3D takes to load, and instead of it on slow lines and phones.
+   cover.js lays the pictures in here and places them exactly where the 3D camera has them */
 .sec { isolation: isolate; }
-.poster, .poster::before, .poster::after { content: ""; position: absolute; inset: 0; background: 68% 50% / cover no-repeat; opacity: 0; transition: opacity .45s; }
-.poster { z-index: -1; background-image: var(--bare, none); transform: scale(1.14); transform-origin: 68% 50%; }
-.poster::before { background-image: var(--tiny, none); filter: blur(1.1vmax); }
-.poster::after { background-image: var(--full, none); }
-.soft .poster, .soft .poster::before, .waiting .poster, .long .poster, .long .poster::after { opacity: 1; }
-.waiting .poster::before, .long .poster::before { opacity: 0; }
-
-/* photographs, where 3D is not available */
-.flat .sec.counter, .flat .sec.dish { background: var(--ink) var(--photo) 68% 50% / cover no-repeat; }
-.flat.viewing .plates { background: var(--ink); }
-.framed { position: absolute; z-index: -1; left: 36%; right: 0; top: 12%; bottom: 0; display: grid; place-items: center; transition: opacity .45s; }
-.framed.gone { opacity: 0; }
-.framed img { max-width: 100%; max-height: 100%; min-height: 0; mask-image: linear-gradient(90deg, transparent, #000 18% 84%, transparent), linear-gradient(transparent, #000 16% 84%, transparent); mask-composite: intersect; }
+.poster { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.poster > * { position: absolute; max-width: none; margin: 0; opacity: 0; transform-origin: 0 0; transition: opacity .35s; }
+.poster > .on { opacity: 1; }
+.poster > .bare { transition-duration: .22s; }
+.poster > img.soft, .poster > .soft img { filter: blur(1.1vmax); }
+.poster figure {
+  --edge: transparent, #00000029 calc(var(--fade) * .25), #00000080 calc(var(--fade) * .5), #000000d6 calc(var(--fade) * .75), #000 var(--fade), #000 calc(100% - var(--fade)), #000000d6 calc(100% - var(--fade) * .75), #00000080 calc(100% - var(--fade) * .5), #00000029 calc(100% - var(--fade) * .25), transparent;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, var(--edge)), linear-gradient(var(--edge)); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, var(--edge)), linear-gradient(var(--edge)); mask-composite: intersect;
+}
+.poster figure img { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the opening, out of focus, before anything else has loaded: a few hundred bytes inside index.html */
+.counter .poster::before { content: ""; position: absolute; inset: 0; background: var(--tiny) 68% 50% / cover no-repeat; transform: scale(1.14); transform-origin: 68% 50%; filter: blur(1.1vmax); opacity: 0; transition: opacity .45s; }
+.counter.soft .poster::before { opacity: 1; }
 
 /* last page */
 .visit { background: var(--ink); pointer-events: auto; }
@@ -280,8 +283,31 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
 .amount b { font: 800 46px/1 var(--label); font-stretch: 110%; color: var(--cream); font-variant-numeric: tabular-nums; }
 .apps { display: grid; gap: 10px; }
 .apps .solid { height: 58px; }
+.apps h3, .pay .form h3 { font: 700 19px/1.25 var(--label); margin: 0 0 2px; }
+.app { display: flex; align-items: center; gap: 14px; height: 58px; padding: 0 14px; border: 1px solid rgba(246, 234, 210, .3); border-radius: 12px; font: 600 17.500px/1 var(--text); }
+.app:hover { border-color: var(--yellow); }
+.app i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; color: #fff; font: 800 15px/1 var(--label); }
+.app small { margin-left: auto; font-size: 15px; color: var(--muted); }
+.app[aria-disabled], .apps .solid[aria-disabled] { opacity: .45; cursor: default; }
+.direct { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.direct .app { gap: 11px; height: 52px; padding: 0 10px; font-size: 16px; }
+.direct .app small { display: none; }
+.stuck { padding: 12px 15px; border-radius: 11px; background: rgba(243, 178, 27, .13); font-size: 16px; line-height: 1.45; }
+.elsewhere summary { padding: 6px 0; font: 600 16.500px/1.3 var(--text); cursor: pointer; }
+.elsewhere[open] summary { margin-bottom: 14px; }
+.elsewhere .vpa { margin-top: 18px; border-bottom: 0; }
+.pay .form { padding-top: 18px; border-top: 1px solid var(--line); }
+.pay:not(.back) > .vpa + .form { padding-top: 0; border-top: 0; }
+.pay .form .hint { margin-top: -4px; }
+.pay .form .quiet { justify-self: start; padding: 6px 0; font-size: 16.500px; text-align: left; }
+.pay .quiet:disabled { opacity: .5; cursor: default; }
+/* back from the payment app: the number is all that is missing, so it comes first */
+.back > .crumb, .back > .amount { order: -2; }
+.back > .form { order: -1; padding: 18px 18px 14px; border: 1px solid var(--yellow); border-radius: 14px; }
+.resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 12px; padding: 12px 14px 12px 16px; border-radius: 12px; background: rgba(243, 178, 27, .13); font-size: 16.500px; line-height: 1.4; }
+.resume .outline { height: 44px; padding: 0 16px; font-size: 16px; }
 .scan { display: grid; grid-template-columns: 196px 1fr; gap: 20px; align-items: center; font-size: 17px; line-height: 1.45; }
-.qr { min-height: 196px; padding: 13px; border-radius: 14px; background: #fff; }
+.qr { aspect-ratio: 1; padding: 13px; border-radius: 14px; background: #fff; }
 .qr svg { display: block; width: 100%; height: auto; }
 .qr.sample { opacity: .38; }
 .vpa { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; align-items: center; padding: 14px 0; border-block: 1px solid var(--line); font-size: 16px; color: var(--muted); }
@@ -356,7 +382,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
   .tabs { justify-content: flex-start; gap: 0; margin-top: calc(8 * var(--m)); padding: 0 calc(10 * var(--m)); overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
   .tabs button { flex: none; padding: calc(11 * var(--m)) calc(12 * var(--m)); font-size: calc(13 * var(--m)); font-stretch: 108%; }
-  .sec.dish { --seam: calc(320 * var(--m)); }        /* where the picture of the dish starts; box() in stage.js matches this */
+  .sec.dish { --seam: calc(320 * var(--m)); }        /* where the picture of the dish starts, for the photograph and for box() in stage.js */
   .sec.dish::before { inset: 0; background: linear-gradient(#070506 calc(var(--seam) + .5%), #070506f0 calc(var(--seam) + 3%), #070506c4 calc(var(--seam) + 8%), #0705065c calc(var(--seam) + 18%), #07050600 calc(var(--seam) + 31%)); }
   .sec.dish::after { content: ""; position: absolute; inset: auto 0 0; height: calc(118 * var(--m)); background: linear-gradient(#07050600, #070506a6 55%, #070506d9); }
   .copy { left: calc(20 * var(--m)); right: calc(20 * var(--m)); width: auto; top: calc(118 * var(--m)); }
@@ -399,13 +425,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
   .counter .title { font-size: calc(50 * var(--m)); }
   .counter .row { margin-top: calc(18 * var(--m)); gap: calc(18 * var(--m)); }
   .proof { margin-top: calc(14 * var(--m)); font-size: calc(13.500 * var(--m)); }
-  .sec.dish .poster { top: var(--seam); transform: scale(1.1); transform-origin: 66% 60%; }
-  .sec.dish .poster, .sec.dish .poster::before, .sec.dish .poster::after { background-position: 66% 50%; }
-  .sec.counter .poster { transform: none; }
-  .sec.counter .poster, .sec.counter .poster::before, .sec.counter .poster::after { background-position: 50% 100%; }
-  .flat .sec.dish { background-position: 66% 100%; background-size: auto calc(100% - var(--seam)); }
-  .flat .sec.counter { background-position: 50% 100%; }
-  .framed { left: 0; top: calc(var(--seam) + 24 * var(--m)); bottom: calc(40 * var(--m)); }
+  .sec.dish .poster { top: var(--seam); }
+  .counter .poster::before { background-position: 50% 100%; transform: none; }
   .visit picture { left: 0; top: calc(430 * var(--m)); width: 100%; height: auto; bottom: 0; }
   .visit picture::after { background: linear-gradient(var(--ink), #070506bf calc(84 * var(--m)), #0705061a calc(170 * var(--m)) 72%, #070506b3); }
   .visit .copy { top: calc(112 * var(--m)); width: auto; }
@@ -493,7 +514,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
   .single .also, .offer:not([hidden]) + .proof { display: none; }
   .crumb { margin-bottom: calc(4 * var(--u)); font-size: calc(19 * var(--u)); }
   .title.longer { font-size: calc(42 * var(--u)); }
-  .credit { font-size: calc(17 * var(--u)); }
+  .credit { right: auto; left: calc(58 * var(--u)); max-width: none; text-align: left; font-size: calc(17 * var(--u)); }
   .offer { margin-top: calc(14 * var(--u)); font-size: calc(20 * var(--u)); }
   .offer b { font-size: calc(19 * var(--u)); }
   .visit .copy { width: calc(660 * var(--u)); }
