@@ -485,7 +485,9 @@ async function openStage() {
   let opened = () => {};
   if (!view.open) {
     const counter = standIn(sections[0], posterOf(0), new Promise((done) => { opened = done; }), 0);
-    await Promise.race([counter.seen, new Promise((done) => { setTimeout(done, 3500); })]);
+    const atMost = (time) => new Promise((done) => { setTimeout(done, time); });
+    await Promise.race([counter.seen, atMost(3500)]);
+    if (performance.now() > 1500) await Promise.race([counter.whole, atMost(7000)]);      // slow line: the skewers first, the 3D after
   }
   for (const file of HEAVY) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: file }));
   try {

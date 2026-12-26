@@ -96,11 +96,13 @@ const address = (file) => `url("${new URL(file, document.baseURI)}")`;
 const pace = { slow: (navigator.connection?.downlink ?? 10) < 1.5 || performance.now() > 2500 };
 export const setPace = (slow) => { pace.slow = slow; };
 
-// seen: a picture is on the page. done: the 3D has taken over.
+// seen: a picture is on the page. whole: the finished one is. done: the 3D has taken over.
 export function standIn(section, { bare, full }, loading, wait = 250) {
   let over = false;
   let seen;
+  let complete;
   const first = new Promise((resolve) => { seen = resolve; });
+  const whole = new Promise((resolve) => { complete = resolve; });
   const show = async (file, name, kind) => {           // whole, not line by line
     if (over) return;
     const picture = new Image();
@@ -108,6 +110,7 @@ export function standIn(section, { bare, full }, loading, wait = 250) {
     picture.src = file;
     await picture.decode().catch(() => {});
     seen();
+    if (kind === 'long') complete();
     if (over) return;
     section.style.setProperty(name, address(file));
     section.classList.add(kind);
@@ -121,5 +124,5 @@ export function standIn(section, { bare, full }, loading, wait = 250) {
     timers.forEach(clearTimeout);
     section.classList.remove('waiting', 'long', 'soft');
   });
-  return { seen: first, done };
+  return { seen: first, whole, done };
 }
