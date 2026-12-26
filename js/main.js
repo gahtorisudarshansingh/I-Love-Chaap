@@ -3,9 +3,9 @@
 import { MENU, OUTLETS, itemById } from '../data/menu.js';
 import { SETTINGS } from '../data/settings.js';
 import { cart, rupees } from './cart.js';
-import { DishView, between, neighbour, pictureOf } from './dish.js';
+import { DishView, between, neighbour, pictureOf, standInFor } from './dish.js';
 import { mountNudge } from './orders.js';
-import { $, $$, POSTER, copyHtml, drawCopy, freshChoice, icon, setPace, standIn, useCopy } from './plate.js';
+import { $, $$, POSTER, copyHtml, drawCopy, freshChoice, icon, onSlowLine, setPace, standIn, useCopy } from './plate.js';
 import { current, leave, leaveAll, onRoute, visit } from './router.js';
 import { mountSheets, syncSheets } from './sheets.js';
 
@@ -229,11 +229,11 @@ function goTo(target) {
 // On a slow connection a picture stands in for a dish whose 3D is still loading.
 function posterOf(i) {
   if (i === 0) return { bare: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_empty.webp`, full: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_full.webp` };
-  return { bare: `assets/scenes/${STATIONS[i - FIRST].cat}_empty.webp`, full: pictureOf(choices[i - FIRST].id) };
+  return standInFor(choices[i - FIRST].id);
 }
 function expect(i) {
   const scene = stage?.scenes[i];
-  if (scene && !scene.ready) standIn(sections[i], posterOf(i), stage.prepare(i), 0).done.catch((error) => console.warn(error));
+  if (scene && !scene.ready) standIn(sections[i], posterOf(i), () => stage.prepare(i), 0).done.catch((error) => console.warn(error));
 }
 
 const canStep = (direction) => (view.open ? !!neighbour(view.now.id, direction) : index + direction >= 0 && index + direction <= LAST);
@@ -484,7 +484,8 @@ const HEAVY = ['js/stage.js', 'js/shaders.js', 'js/shapes.js', 'vendor/three.mod
 async function openStage() {
   let opened = () => {};
   if (!view.open) {
-    const counter = standIn(sections[0], posterOf(0), new Promise((done) => { opened = done; }), 0);
+    const ready = new Promise((done) => { opened = done; });
+    const counter = standIn(sections[0], posterOf(0), () => ready, 0);
     const atMost = (time) => new Promise((done) => { setTimeout(done, time); });
     await Promise.race([counter.seen, atMost(3500)]);
     if (performance.now() > 1500) await Promise.race([counter.whole, atMost(7000)]);      // slow line: the skewers first, the 3D after
@@ -520,9 +521,9 @@ async function openStage() {
   lookAhead(index);
 }
 
-// Fetch the next two dishes while someone looks at this one. With data saver on, each loads when it is needed.
+// Fetch the next two dishes while someone looks at this one. On a slow line each loads when it is needed.
 async function lookAhead(from) {
-  if (navigator.connection?.saveData) return;
+  if (onSlowLine()) return;
   for (const i of [from + 1, from + 2]) await stage?.prepare(i, true).catch((error) => console.warn(error));
 }
 
@@ -568,4 +569,5 @@ openStage();
 const first = current();                               // a link can open a dish or a sheet right away
 if (first.dish || first.sheet) visit({}, { replace: true });
 
+window.__early?.click();                               // pressed before all of this had loaded
 window.__menu = { goTo, step, visit, view, get idx() { return index; }, get stage() { return stage; }, cart };

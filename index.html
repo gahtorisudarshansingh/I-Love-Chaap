@@ -42,6 +42,10 @@
     try {
       if (localStorage.getItem('ilc-motion') === 'off') document.documentElement.classList.add('calm');
     } catch (error) { /* private browsing */ }
+    // a button pressed before the site has fully loaded is remembered and works as soon as it has
+    addEventListener('click', (event) => {
+      if (!window.__menu) window.__early = event.target.closest('[data-open], [data-step]') || window.__early;
+    }, true);
   </script>
   <script type="application/ld+json">
   {

@@ -5,7 +5,7 @@
 import { CATEGORIES, MENU, itemById } from '../data/menu.js';
 import { CREDITS, PHOTOS } from '../data/photos.js';
 import { LOOKS, SCENE_OF } from './looks.js';
-import { $, POSTER, copyHtml, drawCopy, escape, fitTitle, freshChoice, icon, standIn, useCopy } from './plate.js';
+import { $, POSTER, copyHtml, drawCopy, escape, fitTitle, freshChoice, icon, onSlowLine, standIn, useCopy } from './plate.js';
 
 const SLIDE = 800;
 const easing = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
@@ -23,6 +23,10 @@ export const between = (from, to) => Math.sign(order.get(to) - order.get(from));
 
 // The still picture of a dish, for the menu and for browsers without 3D.
 export const pictureOf = (id) => (SCENE_OF[id] ? `assets/scenes/${LOOKS[SCENE_OF[id]][id].photo}.webp` : `assets/dishes/${PHOTOS[id]?.same || id}.webp`);
+export const standInFor = (id) => {                    // pictures that stand in for a 3D dish while it loads
+  const { photo } = LOOKS[SCENE_OF[id]][id];
+  return { bare: `assets/scenes/${SCENE_OF[id]}_empty.webp`, full: `assets/scenes/${photo}.webp`, tiny: `assets/scenes/tiny/${photo}.webp` };
+};
 export const thumbOf = (id) => `assets/dishes/thumb/${id}.webp`;
 const tinyOf = (id) => `assets/dishes/tiny/${PHOTOS[id]?.same || id}.webp`;
 
@@ -107,9 +111,9 @@ export class DishView {
     }
     if (scene && SCENE_OF[id]) scene.restage(id);
     if (scene) {
-      const loading = this.stage.bring(scene);
+      const load = () => this.stage.bring(scene);
+      const loading = SCENE_OF[id] && !scene.ready ? standIn(section, standInFor(id), load, 120).done : load();
       loading.catch((error) => console.warn(`No picture of ${id}.`, error));
-      if (SCENE_OF[id] && !scene.ready) standIn(section, { bare: `assets/scenes/${SCENE_OF[id]}_empty.webp`, full: pictureOf(id) }, loading, 120).done.catch(() => {});
     }
     if (before && direction && !this.stage?.still) {
       this.last = before;
@@ -152,7 +156,7 @@ export class DishView {
     this.now.section.focus({ preventScroll: true });
     // have the next one ready
     const next = neighbour(this.now.id, 1);
-    if (this.stage && next && !navigator.connection?.saveData) setTimeout(() => { if (this.open) this.warm(next); }, 900);
+    if (this.stage && next && !onSlowLine()) setTimeout(() => { if (this.open) this.warm(next); }, 900);
   }
 
   warm(id) {

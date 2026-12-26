@@ -400,7 +400,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
   .counter .row { margin-top: calc(18 * var(--m)); gap: calc(18 * var(--m)); }
   .proof { margin-top: calc(14 * var(--m)); font-size: calc(13.500 * var(--m)); }
   .sec.dish .poster { top: var(--seam); transform: scale(1.1); transform-origin: 66% 60%; }
-  .sec.dish .poster, .sec.dish .poster::after { background-position: 66% 50%; }
+  .sec.dish .poster, .sec.dish .poster::before, .sec.dish .poster::after { background-position: 66% 50%; }
   .sec.counter .poster { transform: none; }
   .sec.counter .poster, .sec.counter .poster::before, .sec.counter .poster::after { background-position: 50% 100%; }
   .flat .sec.dish { background-position: 66% 100%; background-size: auto calc(100% - var(--seam)); }

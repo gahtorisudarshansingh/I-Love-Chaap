@@ -95,9 +95,11 @@ const address = (file) => `url("${new URL(file, document.baseURI)}")`;
 // Slow when the browser says so, or when it took long just to get this far.
 const pace = { slow: (navigator.connection?.downlink ?? 10) < 1.5 || performance.now() > 2500 };
 export const setPace = (slow) => { pace.slow = slow; };
+export const onSlowLine = () => pace.slow || !!navigator.connection?.saveData;
 
-// seen: a picture is on the page. whole: the finished one is. done: the 3D has taken over.
-export function standIn(section, { bare, full }, loading, wait = 250) {
+// load starts the 3D. On a slow line it has to wait until the finished picture is on the page.
+// seen: a picture is there. whole: the finished one is. done: the 3D has taken over.
+export function standIn(section, { bare, full, tiny }, load, wait = 250) {
   let over = false;
   let seen;
   let complete;
@@ -109,7 +111,7 @@ export function standIn(section, { bare, full }, loading, wait = 250) {
     picture.fetchPriority = 'high';
     picture.src = file;
     await picture.decode().catch(() => {});
-    seen();
+    if (kind !== 'soft') seen();
     if (kind === 'long') complete();
     if (over) return;
     section.style.setProperty(name, address(file));
@@ -119,6 +121,8 @@ export function standIn(section, { bare, full }, loading, wait = 250) {
   const timers = pace.slow
     ? [setTimeout(show, wait, full, '--full', 'long')]
     : [setTimeout(show, wait, bare, '--bare', 'waiting'), setTimeout(show, wait + 1500, full, '--full', 'long')];
+  if (pace.slow && tiny) show(tiny, '--tiny', 'soft');
+  const loading = pace.slow ? Promise.race([whole, new Promise((resolve) => { setTimeout(resolve, 9000); })]).then(load) : load();
   const done = loading.then(() => {
     over = true;
     timers.forEach(clearTimeout);
