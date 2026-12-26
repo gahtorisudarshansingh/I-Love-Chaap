@@ -109,7 +109,7 @@ export class DishView {
     if (scene) {
       const loading = this.stage.bring(scene);
       loading.catch((error) => console.warn(`No picture of ${id}.`, error));
-      if (SCENE_OF[id] && !scene.ready) standIn(section, { bare: `assets/scenes/${SCENE_OF[id]}_empty.webp`, full: pictureOf(id) }, loading, 120).catch(() => {});
+      if (SCENE_OF[id] && !scene.ready) standIn(section, { bare: `assets/scenes/${SCENE_OF[id]}_empty.webp`, full: pictureOf(id) }, loading, 120).done.catch(() => {});
     }
     if (before && direction && !this.stage?.still) {
       this.last = before;

@@ -20,9 +20,12 @@
   <link rel="icon" href="assets/heart.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
   <link rel="preload" href="assets/fonts/caprasimo-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/scenes/counter_m_empty.webp" as="image" media="(max-width: 540px), (max-width: 820px) and (orientation: portrait)">
-  <link rel="preload" href="assets/scenes/counter_d_empty.webp" as="image" media="(min-width: 821px), (min-width: 541px) and (orientation: landscape)">
   <link rel="stylesheet" href="css/site.css">
+  <style>
+    /* the counter out of focus, a few hundred bytes, on screen before anything else */
+    .counter { --tiny: url(data:image/webp;base64,UklGRs4AAABXRUJQVlA4IMIAAABwBgCdASowABsAPulwrVEpJqQiqrgIASAdCWQAyPTYiEPplvLCzlJxtb8ULCz5BhT1SnKUi4zupEjLcAAA/vz/+dTtjbyS5m8giQYCQzQEyQESikav3Jm9ZhQVar5OTvoAJWGwBJIuGjgO6vsMiJzs7DN+hHtUSV2WtIJhcdGzLU8F1vOhfBDfExMwTQP1p2OfGNjw+KuE6j771VlhswQR1CPcPOwgPnT2Gz2DuHL3m3Sscm6kDfLVOfI1fewun4gAAA==); }
+    @media (max-width: 540px), (max-width: 820px) and (orientation: portrait), (max-aspect-ratio: 3/4) { .counter { --tiny: url(data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAACQBACdASoeADUAPulqrU+pJiQiKBgMASAdCWUAAMCFWfv/ebsITK0kKsMDyZwA/vW2ftUEXYEz7EZmKDuUCwA9ztpYH2nvStv4WlY27y0TPqdxDVyhXbT+xhLpT+K8A+QYnSGl/sSFrSGfAvvAAjaIAAA=); } }
+  </style>
   <link rel="modulepreload" href="js/main.js">
   <link rel="modulepreload" href="data/menu.js">
   <link rel="modulepreload" href="data/settings.js">
@@ -35,11 +38,6 @@
   <link rel="modulepreload" href="js/plate.js">
   <link rel="modulepreload" href="js/router.js">
   <link rel="modulepreload" href="js/sheets.js">
-  <link rel="modulepreload" href="js/stage.js">
-  <link rel="modulepreload" href="js/shaders.js">
-  <link rel="modulepreload" href="js/shapes.js">
-  <link rel="modulepreload" href="vendor/three.module.min.js">
-  <link rel="modulepreload" href="vendor/three.core.min.js">
   <script>
     try {
       if (localStorage.getItem('ilc-motion') === 'off') document.documentElement.classList.add('calm');
@@ -107,7 +105,23 @@
     <div class="tabs" role="group" aria-label="Kitchens"><span class="brush" aria-hidden="true"></span></div>
   </header>
 
-  <main class="track"></main>
+  <main class="track">
+    <section class="sec counter shown soft" aria-label="The counter" style="top:0">
+      <div class="poster" aria-hidden="true"></div>
+      <div class="copy">
+        <h1 class="title">Pick your <br>skewer.</h1>
+        <p class="desc">Soya chaap over live charcoal, in Haldwani. Pure veg, all of it.</p>
+        <div class="row">
+          <button class="solid" type="button" data-open="menu">Order now</button>
+          <button class="quiet" type="button" data-step="1" data-watch>Watch it being made</button>
+        </div>
+        <p class="offer" hidden><b></b><span>your first order, no code needed</span></p>
+        <p class="proof"><b>4.2 on Zomato</b> from 15,800+ delivery ratings</p>
+        <div class="also"></div>
+      </div>
+      <button class="next" type="button" data-step="1">From the tandoor<svg aria-hidden="true"><use href="#down"/></svg></button>
+    </section>
+  </main>
   <div class="plates"></div>
 
   <dialog class="sheet menu" id="menu" aria-labelledby="menu-title">

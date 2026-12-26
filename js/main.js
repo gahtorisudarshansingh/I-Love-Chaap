@@ -45,23 +45,10 @@ const brush = $('.brush');
 const live = $('.live');
 
 function buildSections() {
+  // The opening is already in index.html, so it shows before any of this has loaded. Only the numbers are added.
   const combo = itemById.get('ilc-combo-180');
-  const counter = `
-    <section class="sec counter shown" aria-label="The counter">
-      ${POSTER}
-      <div class="copy">
-        <h1 class="title">Pick your <br>skewer.</h1>
-        <p class="desc">Soya chaap over live charcoal, in Haldwani. Pure veg, all of it.</p>
-        <div class="row">
-          <button class="solid" type="button" data-open="menu">Order now</button>
-          <button class="quiet" type="button" data-step="1" data-watch>Watch it being made</button>
-        </div>
-        <p class="offer" hidden><b>${SETTINGS.firstOrderPercent}% off</b><span>your first order, no code needed</span></p>
-        <p class="proof"><b>4.2 on Zomato</b> from 15,800+ delivery ratings</p>
-        <div class="also"><div><span>${combo.name}, <b>${rupees(combo.prices[0][1])}</b></span><button class="quiet" type="button" data-quick="${combo.id}">Add</button></div></div>
-      </div>
-      <button class="next" type="button" data-step="1">From the tandoor${icon('down')}</button>
-    </section>`;
+  $('.counter .offer b').textContent = `${SETTINGS.firstOrderPercent}% off`;
+  $('.counter .also').innerHTML = `<div><span>${combo.name}, <b>${rupees(combo.prices[0][1])}</b></span><button class="quiet" type="button" data-quick="${combo.id}">Add</button></div>`;
 
   const stations = STATIONS.map((station, i) => {
     const total = MENU.filter((item) => item.cat === station.cat).length;
@@ -94,7 +81,7 @@ function buildSections() {
       <button class="next" type="button" data-go="0">Back to the counter</button>
     </section>`;
 
-  track.innerHTML = counter + stations + goodbye;
+  track.insertAdjacentHTML('beforeend', stations + goodbye);
   $$('.sec').forEach((section, i) => { section.style.top = `${i * 100}%`; });
   tabs.insertAdjacentHTML('beforeend', STATIONS.map((station, i) => `<button type="button" data-go="${i + FIRST}">${station.tab}</button>`).join(''));
 }
@@ -246,7 +233,7 @@ function posterOf(i) {
 }
 function expect(i) {
   const scene = stage?.scenes[i];
-  if (scene && !scene.ready) standIn(sections[i], posterOf(i), stage.prepare(i), 0).catch((error) => console.warn(error));
+  if (scene && !scene.ready) standIn(sections[i], posterOf(i), stage.prepare(i), 0).done.catch((error) => console.warn(error));
 }
 
 const canStep = (direction) => (view.open ? !!neighbour(view.now.id, direction) : index + direction >= 0 && index + direction <= LAST);
@@ -492,9 +479,15 @@ function showPhotographs(reason) {
   document.documentElement.classList.add('flat');
 }
 
+// The 3D comes in behind the picture of the counter: first something to look at, then the heavy part.
+const HEAVY = ['js/stage.js', 'js/shaders.js', 'js/shapes.js', 'vendor/three.module.min.js', 'vendor/three.core.min.js'];
 async function openStage() {
   let opened = () => {};
-  if (!view.open) standIn(sections[0], posterOf(0), new Promise((done) => { opened = done; }), 0);
+  if (!view.open) {
+    const counter = standIn(sections[0], posterOf(0), new Promise((done) => { opened = done; }), 0);
+    await Promise.race([counter.seen, new Promise((done) => { setTimeout(done, 3500); })]);
+  }
+  for (const file of HEAVY) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: file }));
   try {
     const { Stage } = await import('./stage.js');
     stage = new Stage(canvas, { phone: small.matches });
@@ -511,9 +504,11 @@ async function openStage() {
   } catch (error) {
     showPhotographs(error);
     opened();
+    sections[0].classList.remove('soft');
     return;
   }
   opened();
+  sections[0].classList.remove('soft');
   setPace(performance.now() > 6000);                   // a slow connection: show finished pictures sooner from here on
   canvas.addEventListener('webglcontextlost', () => showPhotographs('graphics memory was taken away'), { once: true });
   canvas.classList.add('on');
