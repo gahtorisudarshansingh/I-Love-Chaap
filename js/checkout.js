@@ -3,7 +3,6 @@
 
 import { OUTLETS, itemById } from '../data/menu.js';
 import { SETTINGS } from '../data/settings.js';
-import qrcode from '../vendor/qrcode.js';
 import { cart, outletOf, rupees, whatsapp } from './cart.js';
 import { describe, orders, reviewLink } from './orders.js';
 import { $, $$, escape, icon } from './plate.js';
@@ -163,11 +162,12 @@ function upiLink(order, scheme = 'upi://pay') {
   return `${scheme}?pa=${id}&pn=${encodeURIComponent(SETTINGS.upiName)}&am=${order.total.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Order ${order.id}`)}`;
 }
 
-function qr(text) {
+async function drawQr(box, text) {                     // the code maker is only fetched when someone pays
+  const { default: qrcode } = await import('../vendor/qrcode.js');
   const code = qrcode(0, 'M');
   code.addData(text);
   code.make();
-  return code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  box.innerHTML = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 
 function drawPay() {
@@ -183,7 +183,7 @@ function drawPay() {
     ${ready ? '' : '<p class="notice"><b>Preview.</b> Paying here switches on once the shop\'s UPI ID is in data/settings.js. The code below is only a sample.</p>'}
     ${ready && touch ? `<div class="apps">${apps.map(([name, scheme]) => `<a class="solid" href="${upiLink(order, scheme)}">${name}</a>`).join('')}</div>` : ''}
     <div class="scan">
-      <div class="qr${ready ? '' : ' sample'}" role="img" aria-label="UPI QR code for ${rupees(order.total)}">${qr(ready ? upiLink(order) : 'Sample. Add the UPI ID of the shop in data/settings.js')}</div>
+      <div class="qr${ready ? '' : ' sample'}" role="img" aria-label="UPI QR code for ${rupees(order.total)}"></div>
       <p>Scan with Google Pay, PhonePe, Paytm or any UPI app. The amount is already filled in.</p>
     </div>
     <div class="vpa"><span>Or pay to this UPI ID</span><b>${ready ? escape(SETTINGS.upiId) : 'your-shop@upi'}</b><button class="outline" type="button" data-copy>Copy</button></div>
@@ -192,6 +192,7 @@ function drawPay() {
       <button class="solid" type="submit"${ready ? '' : ' disabled'}>I have paid, place the order</button>
     </form>
     <p class="hint">You find the number in your UPI app, under the payment. The counter matches it before cooking starts.</p>`;
+  drawQr($('.qr', sheet), ready ? upiLink(order) : 'Sample. Add the UPI ID of the shop in data/settings.js');
   $('[data-part="pay"] form', sheet).addEventListener('submit', async (event) => {
     event.preventDefault();
     const input = event.target.elements.reference;

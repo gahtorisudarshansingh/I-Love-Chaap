@@ -88,3 +88,32 @@ export function useCopy(button, section, choice, addToOrder) {
   } else return false;
   return true;
 }
+
+// While the 3D of a dish is still on its way: its empty plate at once, and the finished picture if it takes longer.
+export const POSTER = '<div class="poster" aria-hidden="true"></div>';
+const address = (file) => `url("${new URL(file, document.baseURI)}")`;
+const pace = { slow: (navigator.connection?.downlink ?? 10) < 1.5 };
+export const setPace = (slow) => { pace.slow = slow; };
+
+export function standIn(section, { bare, full }, loading, wait = 250) {
+  let over = false;
+  const show = async (file, name, kind) => {           // whole, not line by line
+    if (over) return;
+    const picture = new Image();
+    picture.fetchPriority = 'high';
+    picture.src = file;
+    await picture.decode().catch(() => {});
+    if (over) return;
+    section.style.setProperty(name, address(file));
+    section.classList.add(kind);
+  };
+  const timers = [
+    setTimeout(show, wait, bare, '--bare', 'waiting'),
+    setTimeout(show, wait + (pace.slow ? 300 : 1500), full, '--full', 'long'),
+  ];
+  return loading.then(() => {
+    over = true;
+    timers.forEach(clearTimeout);
+    section.classList.remove('waiting', 'long');
+  });
+}

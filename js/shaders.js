@@ -394,10 +394,10 @@ export const PHOTO_VERTEX = /* glsl */ `
 `;
 export const PHOTO_FRAGMENT = /* glsl */ `
   precision highp float;
-  uniform sampler2D tPhoto;
+  uniform sampler2D tPhoto, tTiny;
   uniform vec4 uPlace;                                                 // middle and half size of the photograph, in pixels
   uniform vec2 uScreen;
-  uniform float uLight, uTime, uFade, uZoom;
+  uniform float uLight, uTime, uFade, uZoom, uSharp;
   varying vec2 vUv;
   ${NOISE}
   float roundBox(vec2 p, vec2 half_, float r) {
@@ -412,8 +412,16 @@ export const PHOTO_FRAGMENT = /* glsl */ `
     vec2 at = vec2(uv.x, 1.0 - uv.y);
     float edge = roundBox(p, uPlace.zw, min(uPlace.z, uPlace.w) * 0.34);
     float inside = smoothstep(0.0, 1.0, clamp(-edge / uFade, 0.0, 1.0));
-    vec3 photo = texture2D(tPhoto, clamp(at, 0.001, 0.999)).rgb;
-    vec3 haze = textureLod(tPhoto, clamp(at, 0.06, 0.94), 7.0).rgb;
+    vec3 photo = vec3(0.0);
+    if (uSharp < 1.0) {                                                // a soft version until the full picture is here
+      vec2 dot_ = 1.15 / vec2(textureSize(tTiny, 0));
+      for (int i = -2; i <= 2; i++) {
+        for (int k = -2; k <= 2; k++) photo += texture2D(tTiny, clamp(at + vec2(i, k) * dot_ * 0.6, 0.02, 0.98)).rgb * exp(-float(i * i + k * k) * 0.45);
+      }
+      photo /= 6.79;
+    }
+    if (uSharp > 0.0) photo = mix(photo, texture2D(tPhoto, clamp(at, 0.001, 0.999)).rgb, uSharp);
+    vec3 haze = textureLod(tTiny, clamp(at, 0.06, 0.94), 3.0).rgb;
     float reach = exp(-max(edge + uFade * 0.6, 0.0) / (uFade * 1.5));
     vec3 color = mix(ink + haze * haze * 0.17 * reach, photo, inside);
     float wave = clamp(uLight * 1.7 - 0.7 * length(p / uPlace.zw) * 0.7, 0.0, 1.0);       // the light opens from the middle

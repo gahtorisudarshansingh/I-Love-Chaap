@@ -33,7 +33,7 @@ Prices marked `app` in `data/menu.js` come from Swiggy or Zomato and may include
 | `index.html`, `css/site.css` | the page and its looks |
 | `js/main.js` | the pages along the counter: scrolling, tabs, flavours |
 | `js/dish.js` | the page every dish has |
-| `js/stage.js`, `js/shaders.js`, `js/looks.js` | the 3D stage: falls, lights, shadows, and which files each dish uses |
+| `js/stage.js`, `js/shaders.js`, `js/shapes.js`, `js/looks.js` | the 3D stage: falls, lights, shadows, how shapes are stored, and which files each dish uses |
 | `js/checkout.js`, `js/cart.js`, `js/orders.js` | order, payment, earlier orders, rating |
 | `assets/scenes`, `assets/surfaces` | the 3D dishes: shapes, studio pictures, surface colours |
 | `assets/dishes` | photographs |

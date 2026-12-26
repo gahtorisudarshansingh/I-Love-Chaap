@@ -5,7 +5,7 @@ import { SETTINGS } from '../data/settings.js';
 import { cart, rupees } from './cart.js';
 import { DishView, between, neighbour, pictureOf } from './dish.js';
 import { mountNudge } from './orders.js';
-import { $, $$, copyHtml, drawCopy, freshChoice, icon, useCopy } from './plate.js';
+import { $, $$, POSTER, copyHtml, drawCopy, freshChoice, icon, setPace, standIn, useCopy } from './plate.js';
 import { current, leave, leaveAll, onRoute, visit } from './router.js';
 import { mountSheets, syncSheets } from './sheets.js';
 
@@ -48,6 +48,7 @@ function buildSections() {
   const combo = itemById.get('ilc-combo-180');
   const counter = `
     <section class="sec counter shown" aria-label="The counter">
+      ${POSTER}
       <div class="copy">
         <h1 class="title">Pick your <br>skewer.</h1>
         <p class="desc">Soya chaap over live charcoal, in Haldwani. Pure veg, all of it.</p>
@@ -70,6 +71,7 @@ function buildSections() {
       : '';
     return `
     <section class="sec dish" data-station="${i}" aria-label="${station.tab}">
+      ${POSTER}
       ${copyHtml({ options, also: station.also, after: `<button class="quiet all${station.also ? ' spare' : ''}" type="button" data-open="menu" data-cat="${station.cat}">See all ${total} in ${station.tab}</button>` })}
       <button class="next" type="button" data-step="1">${station.next}${icon('down')}</button>
     </section>`;
@@ -226,6 +228,7 @@ function goTo(target) {
     position = next;
     track.style.transform = `translate3d(0, ${-position * 100}%, 0)`;
     leaveAll();
+    expect(index);
     arrive(index);
     return;
   }
@@ -233,7 +236,17 @@ function goTo(target) {
   slide = { from: index, to: next, at: performance.now(), time: calm.matches ? 0 : Math.abs(next - index) > 1 ? 1100 : 800 };
   index = next;
   markTabs();
-  stage?.prepare(index);
+  expect(index);
+}
+
+// On a slow connection a picture stands in for a dish whose 3D is still loading.
+function posterOf(i) {
+  if (i === 0) return { bare: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_empty.webp`, full: `assets/scenes/counter_${small.matches ? 'm' : 'd'}_full.webp` };
+  return { bare: `assets/scenes/${STATIONS[i - FIRST].cat}_empty.webp`, full: pictureOf(choices[i - FIRST].id) };
+}
+function expect(i) {
+  const scene = stage?.scenes[i];
+  if (scene && !scene.ready) standIn(sections[i], posterOf(i), stage.prepare(i), 0).catch((error) => console.warn(error));
 }
 
 const canStep = (direction) => (view.open ? !!neighbour(view.now.id, direction) : index + direction >= 0 && index + direction <= LAST);
@@ -480,6 +493,8 @@ function showPhotographs(reason) {
 }
 
 async function openStage() {
+  let opened = () => {};
+  if (!view.open) standIn(sections[0], posterOf(0), new Promise((done) => { opened = done; }), 0);
   try {
     const { Stage } = await import('./stage.js');
     stage = new Stage(canvas, { phone: small.matches });
@@ -495,8 +510,11 @@ async function openStage() {
     await stage.prepare(0);
   } catch (error) {
     showPhotographs(error);
+    opened();
     return;
   }
+  opened();
+  setPace(performance.now() > 6000);                   // a slow connection: show finished pictures sooner from here on
   canvas.addEventListener('webglcontextlost', () => showPhotographs('graphics memory was taken away'), { once: true });
   canvas.classList.add('on');
   if (stage.still) stage.scenes.forEach((scene) => scene.finish());

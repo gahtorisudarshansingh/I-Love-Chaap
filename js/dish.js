@@ -5,7 +5,7 @@
 import { CATEGORIES, MENU, itemById } from '../data/menu.js';
 import { CREDITS, PHOTOS } from '../data/photos.js';
 import { LOOKS, SCENE_OF } from './looks.js';
-import { $, copyHtml, drawCopy, escape, fitTitle, freshChoice, icon, useCopy } from './plate.js';
+import { $, POSTER, copyHtml, drawCopy, escape, fitTitle, freshChoice, icon, standIn, useCopy } from './plate.js';
 
 const SLIDE = 800;
 const easing = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
@@ -24,6 +24,7 @@ export const between = (from, to) => Math.sign(order.get(to) - order.get(from));
 // The still picture of a dish, for the menu and for browsers without 3D.
 export const pictureOf = (id) => (SCENE_OF[id] ? `assets/scenes/${LOOKS[SCENE_OF[id]][id].photo}.webp` : `assets/dishes/${PHOTOS[id]?.same || id}.webp`);
 export const thumbOf = (id) => `assets/dishes/thumb/${id}.webp`;
+const tinyOf = (id) => `assets/dishes/tiny/${PHOTOS[id]?.same || id}.webp`;
 
 export class DishView {
   constructor(host, addToOrder) {
@@ -53,7 +54,7 @@ export class DishView {
     section.className = 'sec dish single';
     section.setAttribute('aria-label', item.name);
     section.tabIndex = -1;
-    section.innerHTML = copyHtml({
+    section.innerHTML = POSTER + copyHtml({
       crumb: `<button class="crumb" type="button" data-menu="${item.cat}">${icon('left')}<span>${category.title}</span></button>`,
       also: GOES_WITH[item.cat].filter((other) => other !== id),
     })
@@ -74,7 +75,7 @@ export class DishView {
       if (!this.solid.has(key)) this.solid.set(key, this.stage.another(key));
       return this.solid.get(key);
     }
-    const kept = this.photos.get(id) || this.stage.photograph(pictureOf(id));
+    const kept = this.photos.get(id) || this.stage.photograph(pictureOf(id), tinyOf(id));
     this.photos.delete(id);
     this.photos.set(id, kept);                         // newest last
     for (const [old, scene] of this.photos) {          // a handful stays in memory, the rest is let go
@@ -105,7 +106,11 @@ export class DishView {
       return;
     }
     if (scene && SCENE_OF[id]) scene.restage(id);
-    if (scene) this.stage.bring(scene).catch((error) => console.warn(`No picture of ${id}.`, error));
+    if (scene) {
+      const loading = this.stage.bring(scene);
+      loading.catch((error) => console.warn(`No picture of ${id}.`, error));
+      if (SCENE_OF[id] && !scene.ready) standIn(section, { bare: `assets/scenes/${SCENE_OF[id]}_empty.webp`, full: pictureOf(id) }, loading, 120).catch(() => {});
+    }
     if (before && direction && !this.stage?.still) {
       this.last = before;
       before.section.inert = true;

@@ -8,6 +8,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { LOOKS } from './looks.js';
 import * as GLSL from './shaders.js';
+import { shapeReader } from './shapes.js';
 
 const SCENE_FILES = 'assets/scenes/';
 const SURFACE_FILES = 'assets/surfaces/';
@@ -972,15 +973,16 @@ function brightEdge(image) {
 // The whole photograph, large beside the words, with its edges fading into the page. The light opens on it
 // while the picture draws a little closer.
 export class PhotoScene {
-  constructor(stage, { file }) {
+  constructor(stage, { file, tiny }) {
     this.stage = stage;
     this.file = file;
+    this.tiny = tiny;
     this.state = 'idle';
     this.clock = 0;
     this.scene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.uniforms = {
-      tPhoto: { value: null }, uPlace: { value: new THREE.Vector4(0, 0, 1, 1) }, uScreen: { value: new THREE.Vector2(1, 1) },
+      tPhoto: { value: null }, tTiny: { value: null }, uSharp: { value: 0 }, uPlace: { value: new THREE.Vector4(0, 0, 1, 1) }, uScreen: { value: new THREE.Vector2(1, 1) },
       uLight: { value: 0 }, uTime: { value: 0 }, uFade: { value: 1 }, uZoom: { value: 1 },
     };
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -991,17 +993,28 @@ export class PhotoScene {
   }
 
   async load() {
-    const photo = await this.stage.texture(this.file);
-    this.uniforms.tPhoto.value = photo;
-    this.ratio = photo.image.width / photo.image.height;
-    this.glare = brightEdge(photo.image);
-    this.ready = true;
+    const show = (picture) => {
+      this.ratio = picture.image.width / picture.image.height;
+      this.glare = brightEdge(picture.image);
+      this.ready = true;
+    };
+    const tiny = this.stage.texture(this.tiny, false, true).then((picture) => {       // a few hundred bytes: a soft version, there almost at once
+      this.uniforms.tTiny.value = picture;
+      if (!this.sharp) show(picture);
+    }).catch(() => {});
+    const picture = await this.stage.texture(this.file, false, true);
+    await tiny;
+    this.uniforms.tPhoto.value = picture;
+    this.uniforms.tTiny.value ??= picture;
+    this.sharp = true;
+    show(picture);
     return this;
   }
 
   dispose() {
     this.ready = false;
     this.stage.forget(this.file);
+    this.stage.forget(this.tiny);
   }
 
   start() { this.state = 'building'; this.clock = 0; }
@@ -1010,6 +1023,7 @@ export class PhotoScene {
 
   update(dt) {
     this.uniforms.uTime.value = this.stage.time;
+    if (this.sharp) this.uniforms.uSharp.value = this.stage.still ? 1 : Math.min(1, this.uniforms.uSharp.value + dt * 3);
     if (this.state !== 'building') return;
     this.clock = Math.min(this.clock + dt, 6);
     if (this.clock >= 6) this.state = 'done';
@@ -1044,7 +1058,6 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.autoClear = false;
-    this.loader = new THREE.TextureLoader();
     this.cache = new Map();
     this.pixel = { value: 1 };
     this.tone = { value: null };
@@ -1079,14 +1092,21 @@ export class Stage {
     return this.cache.get(address);
   }
 
-  texture(address, colour = false) {
-    return this.keep(address, () => this.loader.loadAsync(address).then((texture) => {
+  // urgent: the picture someone is waiting for goes ahead of what is only being prepared
+  texture(address, colour = false, urgent = false) {
+    return this.keep(address, async () => {
+      const image = new Image();
+      image.fetchPriority = urgent ? 'high' : 'auto';
+      image.src = address;
+      await image.decode();
+      const texture = new THREE.Texture(image);
       texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;     // finished pictures are shown untouched
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.anisotropy = colour ? 4 : 1;
+      texture.needsUpdate = true;
       this.renderer.initTexture(texture);
       return texture;
-    }));
+    });
   }
 
   forget(address) {
@@ -1099,8 +1119,8 @@ export class Stage {
     return new DishScene(this, SCENES.find((spec) => spec.key === key));
   }
 
-  photograph(file) {
-    return new PhotoScene(this, { file });
+  photograph(file, tiny) {
+    return new PhotoScene(this, { file, tiny });
   }
 
   // Fetch what a 3D dish needs before it is asked for.
@@ -1123,11 +1143,21 @@ export class Stage {
   // The film tone of the studio camera, as a table of colours.
   film() {
     return this.keep('tone', async () => {
-      const raw = new Uint8Array(await fetch(`${SURFACE_FILES}tone.bin`).then((response) => response.arrayBuffer()));
-      this.gains = await fetch(`${SURFACE_FILES}gains.json`).then((response) => response.json()).catch(() => ({}));
+      const [buffer, gains] = await Promise.all([
+        fetch(`${SURFACE_FILES}tone.bin`).then((response) => response.arrayBuffer()),
+        fetch(`${SURFACE_FILES}gains.json`).then((response) => response.json()).catch(() => ({})),
+      ]);
+      const raw = new Uint8Array(buffer);
+      this.gains = gains;
       const size = 33;
-      const data = new Uint8Array(size ** 3 * 4);
-      for (let i = 0; i < size ** 3; i++) data.set([raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2], 255], i * 4);
+      const count = size ** 3;
+      const data = new Uint8Array(count * 4).fill(255);
+      for (let c = 0; c < 3; c++) {                    // stored as the step from the colour next to it
+        for (let i = 0; i < count; i++) {
+          const beside = i % size ? data[(i - 1) * 4 + c] : (i / size) % size ? data[(i - size) * 4 + c] : 0;
+          data[i * 4 + c] = beside + raw[c * count + i];
+        }
+      }
       const table = new THREE.Data3DTexture(data, size, size, size);
       table.format = THREE.RGBAFormat;
       table.minFilter = table.magFilter = THREE.LinearFilter;
@@ -1138,25 +1168,19 @@ export class Stage {
     });
   }
 
-  // A file of pieces: positions are packed into 16 bits, normals are worked out here.
+  // A file of pieces, see shapes.js for how they are written down.
   shape(name) {
     return this.keep(`shape:${name}`, async () => {
       const [manifest, buffer] = await Promise.all([
         fetch(`${SCENE_FILES}${name}.json`).then((response) => response.json()),
         fetch(`${SCENE_FILES}${name}.bin`).then((response) => response.arrayBuffer()),
       ]);
+      const read = shapeReader(buffer, manifest.bits);
       const nodes = manifest.nodes.map((entry) => {
-        const [offset, count] = entry.v;
-        const packed = new Uint16Array(buffer, offset, count * 4);
-        const position = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) {
-          for (let k = 0; k < 3; k++) position[i * 3 + k] = entry.min[k] + (packed[i * 4 + k] / 65535) * entry.ext[k];
-        }
-        const [start, length, bytes] = entry.i;
-        const index = bytes === 4 ? new Uint32Array(buffer, start, length) : new Uint16Array(buffer, start, length);
+        const { position, index, along } = read(entry);
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        if (entry.r === 'draw') geometry.setAttribute('along', new THREE.BufferAttribute(Float32Array.from({ length: count }, (_, i) => packed[i * 4 + 3] / 65535), 1));
+        if (along) geometry.setAttribute('along', new THREE.BufferAttribute(along, 1));
         geometry.setIndex(new THREE.BufferAttribute(index, 1));
         geometry.computeVertexNormals();
         return { entry, geometry };
@@ -1192,7 +1216,7 @@ export class Stage {
 
   // Load a scene once.
   bring(scene) {
-    scene.loading ??= this.film().then(() => scene.load());
+    scene.loading ??= scene instanceof PhotoScene ? scene.load() : Promise.all([this.film(), scene.load()]).then(() => scene);
     return scene.loading;
   }
 
