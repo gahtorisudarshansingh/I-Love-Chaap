@@ -256,7 +256,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
 .send:hover { background: #22bd5c; }
 .ways { display: grid; gap: 10px; margin-top: 6px; }
 .ways .solid { height: 60px; font-size: 19px; }
-.ways .solid:disabled { background: #3a3230; color: var(--muted); cursor: default; }
+.ways .solid:disabled { order: 2; height: 48px; background: #2a2322; color: var(--muted); font-size: 16px; cursor: default; }
 .ways .send { margin: 0; }
 .hint { font-size: 15.500px; line-height: 1.45; color: var(--muted); }
 .blank { padding: 48px 0; display: grid; gap: 20px; justify-items: start; font-size: 19px; line-height: 1.45; color: var(--muted); }

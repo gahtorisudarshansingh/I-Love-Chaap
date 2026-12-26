@@ -48,6 +48,8 @@ Each paid order becomes a row, and an e-mail is sent to the owner of the sheet.
 
 After an order the site keeps it under "Your orders". When the customer taps "I got my order", or answers "Did your order arrive?" 45 minutes later, it offers a link to the shop's Google page. Everyone gets the same link. The van, Mukhani and Vintage Carnival have no Google listing of their own yet, so their link goes to the Kusumkhera listing. Change the `review` lines in `data/menu.js` when they do.
 
-## 5. Putting it online
+## 5. Updating the live site
 
-It is a plain static site: any host works. On GitHub: Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/`. The address is then `https://gahtorisudarshansingh.github.io/I-Love-Chaap/`.
+The site is published with GitHub Pages at https://gahtorisudarshansingh.github.io/I-Love-Chaap/. Every change pushed to the `main` branch appears there a minute or two later. The quickest way to change a price or add the UPI ID: open the file on github.com, press the pencil, edit, "Commit changes".
+
+When the shop gets its own domain: Settings, Pages, Custom domain. Then change the address in the first lines of `index.html` as well.

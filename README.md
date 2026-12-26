@@ -2,6 +2,8 @@
 
 The website of [I Love Chaap](https://www.instagram.com/ilovechaaphaldwani/), soya chaap over live charcoal in Haldwani, Uttarakhand. 100% pure veg.
 
+**Open it: [gahtorisudarshansingh.github.io/I-Love-Chaap](https://gahtorisudarshansingh.github.io/I-Love-Chaap/)**
+
 ![Chaap, gravy, a wok toss and a thali falling into place](preview/falls.webp)
 
 - **The food falls in real 3D.** 35 dishes are models made in Blender: every piece tumbles, lands and settles, gravy pours, the wok is tossed. Change the flavour and the old one is flicked off the plate.
