@@ -1,5 +1,6 @@
 // The sheets that open over the page: the full menu, and the outlets with their story. The order has its own file.
 
+import { photoURL } from './live.js';
 import { CATEGORIES, MENU, OUTLETS, REVIEWS } from '../data/menu.js';
 import { CREDITS } from '../data/photos.js';
 import { cart, rupees } from './cart.js';
@@ -38,7 +39,7 @@ export function syncSheets({ sheet }, { cat, item } = {}) {
   if (cat || item) {
     search('');
     const target = item ? $(`[data-item="${item}"]`, menu) : $(`[data-group="${cat}"]`, menu);
-    body.scrollTop = target.offsetTop - body.offsetTop - (item ? 90 : 0);
+    if (target) body.scrollTop = target.offsetTop - body.offsetTop - (item ? 90 : 0);
   } else if (fresh) body.scrollTop = place;
   body.focus({ preventScroll: true });
 }
@@ -77,10 +78,10 @@ let drawn = false;
 function drawMenu() {
   if (drawn) return;
   drawn = true;
-  $('.chips', menu).innerHTML = CATEGORIES.map((c) => `<button type="button" data-chip="${c.id}">${c.short}</button>`).join('');
+  $('.chips', menu).innerHTML = CATEGORIES.map((c) => `<button type="button" data-chip="${c.id}">${escape(c.short)}</button>`).join('');
   $('.menu-body', menu).innerHTML = CATEGORIES.map((category) => `
     <section class="group" data-group="${category.id}">
-      <div class="group-head"><img src="assets/photos/cat-${category.id}.webp" alt="" width="1200" height="390" loading="lazy" decoding="async"><h3>${category.title}</h3></div>
+      <div class="group-head"><img src="${photoURL(category)||'assets/photos/cat-'+category.id+'.webp'}" alt="" width="1200" height="390" loading="lazy" decoding="async"><h3>${escape(category.title)}</h3></div>
       <div class="dishes">${MENU.filter((item) => item.cat === category.id).map(row).join('')}</div>
     </section>`).join('') + `
     <p class="empty" hidden></p>

@@ -1,6 +1,6 @@
 # Switching things on
 
-Everything the shop may want to change is in two files. Open them in Notepad, change the text between the quotes, save.
+For live menu changes, first-order offers, delivery fees and order handling, use the [owner dashboard](https://gahtorisudarshansingh.github.io/I-Love-Chaap-Admin/). The [counter guide](https://github.com/gahtorisudarshansingh/I-Love-Chaap-Admin/blob/main/OWNER-GUIDE.md) covers sign-in and reports. These source files hold fallback or integration settings.
 
 - `data/settings.js`: UPI ID, where orders arrive, the first-order offer, the delivery charge
 - `data/menu.js`: dishes, prices, outlets, WhatsApp number
@@ -30,11 +30,15 @@ What a customer then sees after pressing "Pay":
 
 Back on the page the customer types the 12-digit number of the payment, or sends a screenshot on WhatsApp. If the phone has closed the page in the meantime, the order is still there for three hours.
 
-**Try it once with a ₹1 payment on an Android phone and on an iPhone** before telling customers: a dish with the price 1 in `data/menu.js` does it. Change it back afterwards.
+**Try it once with a ₹1 payment on an Android phone and on an iPhone** before telling customers: a dish with the price 1 in the dashboard does it. Change it back afterwards.
 
 **A page like this cannot see the bank account.** The counter compares the number with the payment before cooking. For automatic checking the shop needs a payment gateway account (Razorpay, PayU, Cashfree) and a small server.
 
 ## 2. Where orders arrive
+
+New website orders appear in the dashboard as pending. Customers still press Send on WhatsApp and the shop verifies messages and payments. Status is available in the customer’s order history using a per-order receipt. Direct WhatsApp messages outside the website cannot be imported automatically.
+
+### Optional extra notifications for paid orders
 
 While `ordersTo` is empty, a customer who has paid is asked to send the order to the counter on WhatsApp as the last step. To let paid orders arrive by themselves, choose one:
 
@@ -57,7 +61,7 @@ Each paid order becomes a row, and an e-mail is sent to the owner of the sheet.
 
 ## 3. The first-order offer
 
-`firstOrderPercent: 15` takes 15% off the first order placed from a phone or computer, on the site and on WhatsApp alike. The offer is remembered on the customer's own device, so it is not tamper-proof: the order carries the phone number, and the counter can check whether that number has ordered before. `0` switches the offer off.
+The default offer takes 15% off the first order placed from a phone or computer, on the site and on WhatsApp alike. The offer is remembered on the customer's own device, so it is not tamper-proof: the order carries the phone number, and the counter can check whether that number has ordered before. `0` switches the offer off.
 
 ## 4. Google ratings
 
@@ -73,10 +77,10 @@ Nothing to set up. `js/pace.js` measures how fast files come in and how smoothly
 
 The three numbers are at the top of `js/pace.js` and in `PATIENCE` in `js/cover.js`.
 
-New pictures need their lighter copies too: `assets/dishes/light/` (800 pixels on the long side) and `assets/dishes/tiny/` (56 pixels), with the same file name.
+Use the dashboard for new images. Only images added manually to the bundled seed menu need lighter copies in `assets/dishes/light/` (800 pixels on the long side) and `assets/dishes/tiny/` (56 pixels), with the same file name.
 
 ## 6. Updating the live site
 
-The site is published with GitHub Pages at https://gahtorisudarshansingh.github.io/I-Love-Chaap/. Every change pushed to the `main` branch appears there a minute or two later. The quickest way to change a price or add the UPI ID: open the file on github.com, press the pencil, edit, "Commit changes".
+The site is published with GitHub Pages at https://gahtorisudarshansingh.github.io/I-Love-Chaap/. Every change pushed to the `main` branch appears there a minute or two later. Change live prices in the owner dashboard. For the UPI ID, edit data/settings.js.
 
 When the shop gets its own domain: Settings, Pages, Custom domain. Then change the address in the first lines of `index.html` as well.

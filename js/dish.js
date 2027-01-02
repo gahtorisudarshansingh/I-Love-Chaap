@@ -47,14 +47,14 @@ export class DishView {
     const item = itemById.get(id);
     const category = CATEGORIES.find((entry) => entry.id === item.cat);
     const next = neighbour(id, 1);
-    const lent = (PHOTOS[id]?.by || []).map((name) => CREDITS[name]);
+    const lent = (item.photo ? [] : PHOTOS[id]?.by || []).map((name) => CREDITS[name]);
     const section = document.createElement('section');
     section.className = 'sec dish single';
     section.setAttribute('aria-label', item.name);
     section.tabIndex = -1;
     section.innerHTML = POSTER + copyHtml({
-      crumb: `<button class="crumb" type="button" data-menu="${item.cat}">${icon('left')}<span>${category.title}</span></button>`,
-      also: GOES_WITH[item.cat].filter((other) => other !== id),
+      crumb: `<button class="crumb" type="button" data-menu="${item.cat}">${icon('left')}<span>${escape(category.title)}</span></button>`,
+      also: (GOES_WITH[item.cat] || []).filter((other) => other !== id),
     })
       + (lent.length ? `<p class="credit">Representative photo by ${lent.map((one) => `<a href="${one.link}" target="_blank" rel="noopener">${escape(one.who)}</a>`).join(', ')}</p>` : '')
       + (next ? `<button class="next" type="button" data-step="1"><span>${escape(itemById.get(next).name)}</span>${icon('down')}</button>` : '');
@@ -64,7 +64,7 @@ export class DishView {
   // What the stage draws for a dish. Nothing without a stage: then the page has the photograph itself.
   sceneFor(id) {
     if (!this.stage) return null;
-    const key = SCENE_OF[id];
+    const key = itemById.get(id).photo ? null : SCENE_OF[id];
     if (key) {
       if (!this.solid.has(key)) this.solid.set(key, this.stage.another(key));
       return this.solid.get(key);
@@ -87,7 +87,7 @@ export class DishView {
     const before = this.now;
     this.settle();
     const section = this.build(id);
-    const page = { id, section, choice: freshChoice(id), kind: SCENE_OF[id] || null, scene: this.sceneFor(id), call: null, here: false };
+    const page = { id, section, choice: freshChoice(id), kind: itemById.get(id).photo ? null : SCENE_OF[id] || null, scene: this.sceneFor(id), call: null, here: false };
     drawCopy(section, page.choice);
     this.now = page;
     this.host.append(section);

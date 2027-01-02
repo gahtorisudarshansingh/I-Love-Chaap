@@ -6,6 +6,7 @@ import { SETTINGS } from '../data/settings.js';
 import { cart, outletOf, rupees, whatsapp } from './cart.js';
 import { describe, orders, reviewLink } from './orders.js';
 import { $, $$, escape, icon } from './plate.js';
+import { register, track } from './live.js';
 import { visit } from './router.js';
 
 const SUGGEST = [['rumali-roti', 'Piece'], ['butter-naan', 'Piece'], ['mint-chutney', 'Cup'], ['boondi-raita', 'Cup']];
@@ -21,6 +22,8 @@ let sheet;
 const KEEP = 'ilc-pending-v1';
 const HOLD = 3 * 3600e3;                               // milliseconds: after this it is forgotten
 let pending = recall();
+let retryWhatsApp = null;
+let placed = null;
 
 function recall() {
   try {
@@ -108,7 +111,16 @@ export function mountCheckout(dialog, add) {
       if (android && !inside && account()) goToApp(payLink(pending));
       return;
     }
-    setPending(cart.record({ paid: false, by: 'WhatsApp' }));
+    const draft = cart.record({ paid: false, by: 'WhatsApp' });
+    // A second tap for the very same basket should reopen the same WhatsApp draft.
+    if (retryWhatsApp && Date.now() - retryWhatsApp.at < 15 * 60e3 &&
+        describe({ ...draft, id: retryWhatsApp.id }) === describe(retryWhatsApp)) {
+      draft.id = retryWhatsApp.id;
+      draft.token = retryWhatsApp.token;
+    }
+    retryWhatsApp = draft;
+    setPending(draft);
+    register(pending);
     window.open(whatsapp(describe(pending)), '_blank', 'noopener');
     show('check');
   });
@@ -154,9 +166,9 @@ function drawBasket() {
       <div class="step"><button type="button" data-key="${line.key}" data-by="-1" aria-label="One less ${escape(line.item.name)}">${icon('minus')}</button><span>${line.quantity}</span><button type="button" data-key="${line.key}" data-by="1" aria-label="One more ${escape(line.item.name)}">${icon('plus')}</button></div>
       <strong>${rupees(line.total)}</strong>
     </div>`).join('');
-  const ideas = SUGGEST.filter(([id, label]) => !cart.quantity(id, label));
+  const ideas = SUGGEST.filter(([id]) => itemById.has(id)).map(([id]) => [id, itemById.get(id).prices[0][0]]).filter(([id, label]) => !cart.quantity(id, label));
   $('.with', sheet).hidden = !ideas.length;
-  $('.with div', sheet).innerHTML = ideas.map(([id, label]) => `<button type="button" data-suggest="${id}|${label}">${itemById.get(id).name} ${rupees(itemById.get(id).prices[0][1])}</button>`).join('');
+  $('.with div', sheet).innerHTML = ideas.map(([id, label]) => `<button type="button" data-suggest="${id}|${label}">${escape(itemById.get(id).name)} ${rupees(itemById.get(id).prices[0][1])}</button>`).join('');
 
   const rows = [];
   if (cart.discount || cart.fee || cart.feeUnknown) rows.push(['', 'Items', rupees(cart.items)]);
@@ -180,7 +192,8 @@ function drawBasket() {
   upi.textContent = ready || preview ? `Pay ${rupees(cart.total)} by UPI` : 'Pay by UPI, opening soon';
   $('.filled .hint', sheet).textContent = ready || preview
     ? `${phone && !inside ? 'Your payment app opens with the amount filled in.' : 'Pay with any UPI app.'} Or send the order on WhatsApp and settle with the counter.`
-    : 'This opens WhatsApp with your order written out. Press send there. The counter replies with the final total and time.';
+    : 'Tap to share your order and contact details with the counter. Press Send in WhatsApp to confirm. The counter replies with the final total and time.';
+  if (ready || preview) $('.filled .hint', sheet).textContent += ' Placing an order shares your order and contact details with the counter.';
   drawPast();
 }
 
@@ -332,6 +345,7 @@ function drawPay() {
 // Paid, but the number is nowhere to be found: the order goes to the counter on WhatsApp and a screenshot follows.
 function sendProof() {
   setPending({ ...pending, paid: true, by: 'UPI', reference: '' });
+  register(pending);
   window.open(whatsapp(describe(pending)), '_blank', 'noopener');
   show('check');
 }
@@ -339,8 +353,9 @@ function sendProof() {
 function drawCheck() {
   $('[data-part="check"]', sheet).innerHTML = `
     <h3>Did it send?</h3>
-    <p>Your order is written out in WhatsApp. It reaches the counter once you press send there.${pending.paid ? ' Then send the screenshot of the payment in the same chat.' : ''}</p>
-    <div><button class="solid" type="button" data-sent>Yes, it is sent</button><button class="outline" type="button" data-to="${pending.paid ? 'pay' : 'basket'}">Not yet, go back</button></div>`;
+    <p>Order ${pending.id} is ready to send. Press Send in WhatsApp so the counter can confirm it.${pending.paid ? ' Then send the screenshot of the payment in the same chat.' : ''}</p>
+    <p class="order-state"></p><div><button class="solid" type="button" data-sent>Yes, it is sent</button><button class="outline" type="button" data-to="${pending.paid ? 'pay' : 'basket'}">Not yet, go back</button></div>`;
+  track(pending, $('[data-part="check"] .order-state',sheet));
 }
 
 async function copy(button) {
@@ -372,7 +387,10 @@ async function deliver(order) {
 function place({ sent }) {
   const { step, went, ...rest } = pending;
   const order = { ...rest, sent };
+  placed = order;
+  retryWhatsApp = null;
   setPending(null);
+  register(order);
   orders.add(order);
   cart.clear();
   $('.filled form', sheet).elements.note.value = '';
@@ -387,6 +405,10 @@ function place({ sent }) {
       <p>When it is in your hands, come back here and tell us. We would love a rating.</p>
       <div><button class="solid" type="button" data-to="basket">See your orders</button><button class="outline" type="button" data-close>Close</button></div>`;
   show('placed');
+  const state=document.createElement('p');
+  state.className='order-state';
+  $('[data-part="placed"]',sheet).append(state);
+  track(order,state);
 }
 
 // ---------------------------------------------------------------- orders already placed
@@ -400,6 +422,7 @@ function drawPast() {
   past.innerHTML = `<h3>Your orders</h3>${orders.list.slice(0, 5).map((order) => `
     <article class="old">
       <p class="top"><b>${order.id}</b><span>${when(order.at)}</span></p>
+      <p class="order-state" data-track="${order.id}"></p>
       <p>${order.lines.map((line) => `${line.quantity} x ${escape(line.name)}${line.label.length < 5 || line.label.includes('pcs') ? ` (${line.label})` : ''}`).join(', ')}</p>
       <p>${rupees(order.total)}${order.paid ? ' paid by UPI' : ''}, ${order.mode.toLowerCase()} ${order.mode === 'Delivery' ? 'from' : 'at'} ${outletOf(order.outlet).name}</p>
       <div>${order.arrived
@@ -408,4 +431,22 @@ function drawPast() {
         <button class="quiet" type="button" data-again="${order.id}">Order again</button>
       </div>
     </article>`).join('')}`;
+  if (sheet.open) updateTracking();
 }
+
+function updateTracking() {
+  for (const node of $$('[data-track]', sheet)) {
+    const order=orders.list.find(o=>o.id===node.dataset.track);
+    if(order?.token && Date.now()-order.at<7*864e5) track(order,node);
+    else node.hidden=true;
+  }
+}
+function checkStatus() {
+  if (!sheet?.open || document.hidden) return;
+  const visible = $('[data-part]:not([hidden])', sheet);
+  if (visible?.dataset.part === 'basket') updateTracking();
+  if (visible?.dataset.part === 'placed') track(placed, $('.order-state', visible));
+  if (visible?.dataset.part === 'check') track(pending, $('.order-state', visible));
+}
+setInterval(checkStatus, 20000);
+document.addEventListener('visibilitychange', checkStatus);

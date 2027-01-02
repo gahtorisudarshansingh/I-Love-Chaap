@@ -1,6 +1,6 @@
 // The page: eight full-screen stops along the counter, and everything you can touch on them.
 
-import { MENU, OUTLETS, itemById } from '../data/menu.js';
+import { CATEGORIES, MENU, OUTLETS, itemById } from '../data/menu.js';
 import { SETTINGS } from '../data/settings.js';
 import { cart, rupees } from './cart.js';
 import { Cover, POSTER, WEIGHT, callUp, headStart, worthIt } from './cover.js';
@@ -8,7 +8,7 @@ import { DishView, between, neighbour } from './dish.js';
 import { small } from './frame.js';
 import { mountNudge } from './orders.js';
 import * as pace from './pace.js';
-import { $, $$, copyHtml, drawCopy, freshChoice, icon, useCopy } from './plate.js';
+import { $, $$, copyHtml, escape, drawCopy, freshChoice, icon, useCopy } from './plate.js';
 import { current, leave, leaveAll, onRoute, visit } from './router.js';
 import { mountSheets, syncSheets } from './sheets.js';
 
@@ -40,7 +40,16 @@ const STATIONS = [
   { tab: 'Momo Shomo', cat: 'momos', next: 'Chinese', options: { 'tandoori-momos': 'Tandoori', 'afghani-momos': 'Afghani', 'steamed-momos': 'Steamed', 'fried-momos': 'Fried' } },
   { tab: 'Chinese', cat: 'chinese', next: 'Thalis', options: { 'chilli-chaap': 'Chilli Chaap', 'honey-chilli-paneer': 'Honey Paneer', 'veg-manchurian': 'Manchurian' } },
   { tab: 'Thali', cat: 'thali', next: 'Find us', options: { 'maharaja-thali': 'Maharaja' }, also: ['chaap-thali', 'chinese-thali'] },
-];
+].map(station=>{
+  const cat=CATEGORIES.find(c=>c.id===station.cat);
+  const options=Object.fromEntries(Object.entries(station.options).filter(([id])=>{
+    const dish=itemById.get(id);
+    return dish?.cat===station.cat && !dish.photo;
+  }));
+  return {...station,tab:cat?.short || station.tab,options};
+}).filter(s=>Object.keys(s.options).length);
+// Keep the original 3D scene and navigation indexes aligned even when entire sections are hidden.
+STATIONS.forEach((s,i)=>{s.next=STATIONS[i+1]?.tab || 'Find us';});
 const FIRST = 1;                                       // stations start after the opening counter
 const LAST = STATIONS.length + 1;
 
@@ -53,7 +62,8 @@ function buildSections() {
   // The opening is already in index.html, so it shows before any of this has loaded. Only the numbers are added.
   const combo = itemById.get('ilc-combo-180');
   $('.counter .offer b').textContent = `${SETTINGS.firstOrderPercent}% off`;
-  $('.counter .also').innerHTML = `<div><span>${combo.name}, <b>${rupees(combo.prices[0][1])}</b></span><button class="quiet" type="button" data-quick="${combo.id}">Add</button></div>`;
+  $('.counter .next').firstChild.textContent = STATIONS[0]?.cat==='tandoor' && STATIONS[0].tab==='Tandoor' ? 'From the tandoor' : STATIONS[0]?.tab || 'Find us';
+  if (combo) $('.counter .also').innerHTML = `<div><span>${escape(combo.name)}, <b>${rupees(combo.prices[0][1])}</b></span><button class="quiet" type="button" data-quick="${combo.id}">Add</button></div>`;
 
   const stations = STATIONS.map((station, i) => {
     const total = MENU.filter((item) => item.cat === station.cat).length;
@@ -62,10 +72,10 @@ function buildSections() {
       ? `<div class="options" role="group" aria-label="Choose a ${station.cat === 'gravy' ? 'gravy' : 'flavour'}">${names.map(([id, label]) => `<button type="button" data-look="${id}">${label}</button>`).join('')}</div>`
       : '';
     return `
-    <section class="sec dish" data-station="${i}" aria-label="${station.tab}">
+    <section class="sec dish" data-station="${i}" aria-label="${escape(station.tab)}">
       ${POSTER}
-      ${copyHtml({ options, also: station.also, after: `<button class="quiet all${station.also ? ' spare' : ''}" type="button" data-open="menu" data-cat="${station.cat}">See all ${total} in ${station.tab}</button>` })}
-      <button class="next" type="button" data-step="1">${station.next}${icon('down')}</button>
+      ${copyHtml({ options, also: station.also, after: `<button class="quiet all${station.also ? ' spare' : ''}" type="button" data-open="menu" data-cat="${station.cat}">See all ${total} in ${escape(station.tab)}</button>` })}
+      <button class="next" type="button" data-step="1">${escape(station.next)}${icon('down')}</button>
     </section>`;
   }).join('');
 
@@ -88,7 +98,7 @@ function buildSections() {
 
   track.insertAdjacentHTML('beforeend', stations + goodbye);
   $$('.sec').forEach((section, i) => { section.style.top = `${i * 100}%`; });
-  tabs.insertAdjacentHTML('beforeend', STATIONS.map((station, i) => `<button type="button" data-go="${i + FIRST}">${station.tab}</button>`).join(''));
+  tabs.insertAdjacentHTML('beforeend', STATIONS.map((station, i) => `<button type="button" data-go="${i + FIRST}">${escape(station.tab)}</button>`).join(''));
 }
 
 buildSections();
@@ -104,7 +114,7 @@ function drawChoice(i, chosen = false) {
   drawCopy(section, choices[i]);
   $$('[data-look]', section).forEach((button) => button.setAttribute('aria-pressed', button.dataset.look === choices[i].id));
   const options = $('.options', section);
-  if (chosen && options.scrollWidth > options.clientWidth) {   // on a phone the row scrolls: keep the chosen one in view
+  if (chosen && options && options.scrollWidth > options.clientWidth) {   // on a phone the row scrolls: keep the chosen one in view
     const button = $('[aria-pressed="true"]', options);
     const left = button.offsetLeft - options.offsetLeft - (options.clientWidth - button.offsetWidth) / 2;
     options.scrollTo({ left, behavior: calm.matches ? 'auto' : 'smooth' });
@@ -436,7 +446,8 @@ const skewerItem = (node) => itemById.get(SKEWERS[node.name.split('_').pop()]);
 
 function overSkewer(event) {
   if (!stage || index !== 0 || slide || view.open || $('dialog[open]') || event.target.closest('.copy, .nav, .next')) return null;
-  return stage.hit(event.clientX, event.clientY);
+  const hit = stage.hit(event.clientX, event.clientY);
+  return hit && skewerItem(hit.node) ? hit : null;
 }
 let hovered = null;
 addEventListener('pointermove', (event) => {
@@ -451,7 +462,7 @@ addEventListener('pointermove', (event) => {
   if (hit.node !== hovered) {
     hovered = hit.node;
     const item = skewerItem(hit.node);
-    tag.innerHTML = `${item.name}<b>${rupees(item.prices[0][1])}</b>`;
+    tag.innerHTML = `${escape(item.name)}<b>${rupees(item.prices[0][1])}</b>`;
     if (!calm.matches) stage.nudge(hit.node);
   }
   tag.style.transform = `translate(calc(${hit.x}px - 50%), ${hit.bottom + 8}px)`;
@@ -463,7 +474,7 @@ addEventListener('click', (event) => {
   const item = skewerItem(hit.node);
   stage.nudge(hit.node, 0.2);
   tag.classList.remove('on');
-  if (item.id in STATIONS[0].options) {
+  if (STATIONS.length && item.id in STATIONS[0].options) {
     chooseLook(0, item.id);
     setTimeout(() => goTo(FIRST), calm.matches ? 0 : 260);
   } else {
@@ -544,6 +555,7 @@ async function openStage() {
   const { Stage } = await import('./stage.js');
   try {
     stage = new Stage(canvas, { phone: small.matches });
+    stage.scenes = stage.scenes.filter(scene=>scene.spec.key==='counter'||STATIONS.some(s=>s.cat===scene.spec.key));
   } catch (error) {
     console.info('No 3D on this device, photographs instead.', error.message);
     pace.giveUp(true);

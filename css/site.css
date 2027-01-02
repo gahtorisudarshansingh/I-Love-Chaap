@@ -525,3 +525,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1; height
 
 /* still mode: chosen by the visitor or by their system */
 .calm *, .calm *::before, .calm *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+
+/* Owner-defined portions and status updates */
+.price { max-width:100%; overflow-x:auto; scrollbar-width:thin; }
+.price button { flex:none; }
+.buys { flex-wrap:wrap; justify-content:flex-end; }
+.buy small { overflow-wrap:anywhere; max-width:125px; }
+.item:has(.buy:nth-child(3)) { grid-template-columns:1fr; }
+.item:has(.buy:nth-child(3)) .buys {justify-content:flex-start}
+.told .order-state, .old .order-state { color:var(--yellow); font-weight:600; }
+@media(max-width:700px){.item:has(.buy:nth-child(2)) {grid-template-columns:1fr}.item:has(.buy:nth-child(2)) .buys{justify-content:flex-start}}

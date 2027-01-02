@@ -21,11 +21,11 @@ class Orders {
 
   get none() { return !this.list.length; }
 
-  // ILC2612-417: the day, and three digits to tell it from the others
+  // Use the shop date and a random reference shared with the counter.
   number() {
-    const now = new Date();
+    const now = new Date(Date.now() + 19800000);
     const two = (value) => String(value).padStart(2, '0');
-    return `ILC${two(now.getDate())}${two(now.getMonth() + 1)}-${100 + Math.floor(Math.random() * 900)}`;
+    return `ILC${two(now.getUTCDate())}${two(now.getUTCMonth() + 1)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').toUpperCase()}`;
   }
 
   add(order) {

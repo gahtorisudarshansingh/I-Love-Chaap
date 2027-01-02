@@ -1,5 +1,5 @@
-// Every dish, price and outlet on the site lives in this file.
-// Change a price here and the menu, the 3D pages and the WhatsApp message all follow.
+// Seed menu for offline use. Edit the live menu in I-Love-Chaap-Admin.
+import { liveMenu } from '../js/live.js';
 //
 // src says where a price came from:
 //   board  = the printed counter menu (photographed at Kusumkhera)
@@ -260,4 +260,11 @@ export const REVIEWS = [
   { text: "Definitely a good spot for chaap lovers!", who: "Akshat Sharma, Google, 2026" },
 ];
 
+if (typeof window !== 'undefined') {
+  const menu = await liveMenu();
+  if (menu) {
+    CATEGORIES.splice(0, CATEGORIES.length, ...menu.categories);
+    MENU.splice(0, MENU.length, ...menu.items);
+  }
+}
 export const itemById = new Map(MENU.map((item) => [item.id, item]));

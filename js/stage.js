@@ -1058,6 +1058,7 @@ export class Stage {
   texture(address, colour = false, urgent = false) {
     return this.keep(address, async () => {
       const image = new Image();
+      if (address.startsWith('https:')) image.crossOrigin='anonymous';
       image.fetchPriority = urgent ? 'high' : this.ahead ? 'low' : 'auto';
       image.src = address;
       await image.decode();

@@ -1,6 +1,7 @@
 // The order being put together: what is in it, what it costs, and the messages it turns into.
 
 import { itemById, OUTLETS, WHATSAPP } from '../data/menu.js';
+import { receipt } from './live.js';
 import { SETTINGS } from '../data/settings.js';
 import { orders, rupees } from './orders.js';
 
@@ -135,7 +136,7 @@ class Cart {
   record(extra) {
     const { mode, outlet, name, address, note } = this.state;
     return {
-      id: orders.number(),
+      id: orders.number(), token: receipt(),
       at: Date.now(),
       lines: this.lines().map((line) => ({ key: line.key, name: line.item.name, label: line.label, quantity: line.quantity, total: line.total })),
       items: this.items, percent: this.percent, discount: this.discount, fee: this.fee, total: this.total, feeUnknown: this.feeUnknown,

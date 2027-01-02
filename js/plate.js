@@ -11,7 +11,8 @@ export const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 
 const extras = (ids) => ids.map((id) => {
   const item = itemById.get(id);
-  return `<div><span>${item.name}, <b>${rupees(item.prices[0][1])}</b></span><button class="quiet" type="button" data-quick="${id}">Add</button></div>`;
+  if (!item) return '';
+  return `<div><span>${escape(item.name)}, <b>${rupees(item.prices[0][1])}</b></span><button class="quiet" type="button" data-quick="${id}">Add</button></div>`;
 }).join('');
 
 export function copyHtml({ crumb = '', options = '', also = [], after = '' }) {

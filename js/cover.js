@@ -1,6 +1,8 @@
 // The photograph of a dish, laid over the 3D stage: the empty plate for the moment the 3D takes to load, the
 // finished dish when it takes longer, and all there is on a slow line or a slow phone.
 
+import { itemById } from '../data/menu.js';
+import { photoURL } from './live.js';
 import { PHOTOS } from '../data/photos.js';
 import { SHOTS, beside, crop, glareOf, small } from './frame.js';
 import { LOOKS, SCENE_OF } from './looks.js';
@@ -10,16 +12,19 @@ import * as pace from './pace.js';
 
 const counter = () => `counter_${small.matches ? 'm' : 'd'}`;
 function fileOf(id, size = '') {
+  const uploaded = photoURL(itemById.get(id));
+  if (uploaded) return uploaded;
   const studio = id === 'counter' ? `${counter()}_full` : LOOKS[SCENE_OF[id]]?.[id].photo;
   return studio ? `assets/scenes/${size}${studio}.webp` : `assets/dishes/${size}${PHOTOS[id]?.same || id}.webp`;
 }
 export const pictureOf = (id) => fileOf(id, pace.good() ? '' : 'light/');     // a lighter copy on a slow line
 export const tinyOf = (id) => fileOf(id, 'tiny/');     // a few hundred bytes, shown out of focus
-export const thumbOf = (id) => `assets/dishes/thumb/${id}.webp`;
+export const thumbOf = (id) => photoURL(itemById.get(id)) || `assets/dishes/thumb/${id}.webp`;
 const plateOf = (kind, size = '') => `assets/scenes/${size}${kind === 'counter' ? counter() : kind}_empty.webp`;
 
 // Is the 3D of a dish worth fetching now? On a slow line only if an earlier visit has left it in the browser.
 export async function worthIt(id) {
+  if (itemById.get(id)?.photo) return false;
   if (pace.fit()) return true;
   const kind = id === 'counter' ? id : SCENE_OF[id];
   const surface = id === 'counter' ? 'counter_full' : LOOKS[kind][id].photo;
@@ -44,6 +49,7 @@ const px = (value) => `${value.toFixed(2)}px`;
 function fetchPicture(file, urgent = true) {
   const image = new Image();
   image.alt = '';
+  if (file.startsWith('https:')) image.crossOrigin='anonymous';
   image.fetchPriority = urgent ? 'high' : 'low';
   image.src = file;
   return { image, there: image.decode().then(() => true, () => false) };   // drawn whole, never line by line
